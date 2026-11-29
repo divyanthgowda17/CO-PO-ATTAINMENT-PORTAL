@@ -65,7 +65,7 @@ def dashboard(academic_year_id: int | None = None, semester_id: int | None = Non
                                "section": o.section, "percent": rd["percent"],
                                "issues": [c["label"] + (f" ({c['detail']})" if c["detail"] else "") for c in rd["checks"] if not c["ok"]]})
         run = latest.get(o.id)
-        label = f"{o.course.code}-{o.section}"
+        label = f"{o.course.code}-{o.section} ({o.semester.academic_year.label})"
         if not run:
             course_rows.append({"offering_id": o.id, "label": label, "title": o.course.title, "average": None,
                                 "cos_met": None, "cos_total": o.outcomes and len(o.outcomes), "run_id": None, "is_demo": None})

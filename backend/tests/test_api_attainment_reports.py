@@ -98,6 +98,7 @@ def test_dashboard_reflects_database(client, world):
     assert d["stats"]["courses"] == 2 and d["stats"]["students"] == 6
     assert d["stats"]["calculated_courses"] == 1 and d["is_demo"] is True
     assert len(d["co_chart"]) == 4 and d["po_chart"]
+    assert d["courses"][0]["label"] == "TST101-A (2024-25)"  # unique across years
     assert any(i["course_code"] == "TSTE01" for i in d["incomplete"])
     assert client.get("/api/dashboard", headers=h["coord_other"]).json()["stats"]["courses"] == 0
     assert client.get("/api/audit", headers=h["faculty"]).status_code == 403
