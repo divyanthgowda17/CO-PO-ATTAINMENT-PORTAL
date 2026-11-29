@@ -1,0 +1,176 @@
+task_id,milestone,issue_title,assigned,priority,dependencies,labels,description,acceptance_criteria
+M1-01,Milestone 1: Repository and project setup,[M1-01] Create private GitHub repository and push initial code,Developer A,High,,task;setup;high-priority,Create the repository and push the prepared starter as the one-time initial commit on main.,"Repository is private and both developers have write access
+main contains the starter files and prepared docs
+No secrets or real student data in the history"
+M1-02,Milestone 1: Repository and project setup,[M1-02] Create develop branch and protect main and develop,Developer B,High,M1-01,task;setup;high-priority,Create the integration branch and enable branch protection so nobody commits directly to main.,"develop exists and is the default PR target
+main and develop require a pull request and one approval
+Force pushes and branch deletion are disabled"
+M1-03,Milestone 1: Repository and project setup,[M1-03] Create labels and milestones on GitHub,Developer B,High,M1-01,task;setup,Create the project labels and the six milestones using scripts/github_setup.py or manually.,"All labels listed in docs/GITHUB_SETUP.md exist
+Six milestones exist with the names used in docs/TASKS.md"
+M1-04,Milestone 1: Repository and project setup,[M1-04] Create issues and project board from the task list,Developer A,High,M1-03,task;setup;documentation,Import docs/tasks.csv as GitHub issues (dry run first) and set up the GitHub Projects board.,"Dry run output reviewed by both developers
+Every task exists as an issue with milestone, labels and assignee
+Board has Backlog, Ready, In progress, In review and Done columns"
+M1-05,Milestone 1: Repository and project setup,[M1-05] Verify backend development environment,Developer A,High,M1-01,task;setup;backend,"Create a virtual environment, install requirements, run the tests and start the API on a clean clone.","pytest passes (4 tests at setup time)
+uvicorn starts and /api/health returns status ok
+Any README correction is committed"
+M1-06,Milestone 1: Repository and project setup,[M1-06] Verify frontend development environment,Developer B,High,M1-01,task;setup;frontend,"Install dependencies, run the dev server against the running backend and run a production build on a clean clone.","npm install and npm run build succeed
+Dashboard loads and shows course data with the backend running
+Any README correction is committed"
+M1-07,Milestone 1: Repository and project setup,[M1-07] Review backend folder structure and record the target layout,Developer A,Medium,M1-05,task;backend;documentation,Review backend/ (currently one main.py and one test file) and record the intended module layout in docs/DEVELOPMENT_LOG.md.,"Target layout for routers, schemas, services and tests is written down
+Developer B has reviewed and commented"
+M1-08,Milestone 1: Repository and project setup,[M1-08] Review frontend folder structure and record the target layout,Developer B,Medium,M1-06,task;frontend;documentation,Review frontend/ (currently one App.jsx and one stylesheet) and record the intended folder layout in docs/DEVELOPMENT_LOG.md.,"Target layout for pages, components, API client and tests is written down
+Developer A has reviewed and commented"
+M1-09,Milestone 1: Repository and project setup,[M1-09] Pin frontend dependency versions and commit the lockfile,Developer B,Medium,M1-06,task;frontend;setup,"package.json uses ""latest"" for every dependency and the starter has no lockfile, so installs can differ between machines.","Versions chosen from a working install
+package-lock.json committed
+Both developers install identical versions and the build passes"
+M1-10,Milestone 1: Repository and project setup,[M1-10] Add .env.example files and configuration conventions,Developer A,Medium,M1-05,task;backend;documentation,"Document environment variables (API base URL, database URL) using placeholders only.","backend/.env.example and frontend/.env.example contain placeholders only
+.env files are git-ignored
+README explains how to configure each"
+M1-11,Milestone 1: Repository and project setup,[M1-11] Add GitHub Actions workflow for backend tests,Developer A,Medium,M1-05;M1-02,task;backend;testing,Run pytest on pull requests to develop and main.,"Workflow runs on every pull request
+Passes on a clean checkout
+Failure blocks merge when required checks are enabled"
+M1-12,Milestone 1: Repository and project setup,[M1-12] Add GitHub Actions job for frontend build,Developer B,Medium,M1-09;M1-02,task;frontend;testing,Run npm ci and npm run build on pull requests to develop and main.,"Workflow runs on every pull request
+Passes on a clean checkout"
+M1-13,Milestone 1: Repository and project setup,[M1-13] Practice pull request: Developer A details and review,Developer A,Medium,M1-02,task;documentation,Fill in Developer A's row in the README team table from feat/backend-development and open a PR to develop.,"PR uses the template
+Developer B leaves a review comment and approves
+Merged through GitHub, not locally"
+M1-14,Milestone 1: Repository and project setup,[M1-14] Practice pull request and merge-conflict drill,Developer B,Medium,M1-02;M1-13,task;documentation,"Fill in Developer B's row in the same table from feat/frontend-development, resolve the resulting conflict locally and open a PR to develop.","Conflict resolved following CONTRIBUTING.md
+Developer A reviews and approves
+Merged through GitHub"
+M2-01,Milestone 2: Backend foundation,[M2-01] Draft database schema (ERD and data dictionary),Developer A,High,M1-07,task;database;documentation;high-priority,"Document tables and relationships in docs/DATABASE_SCHEMA.md for students, courses and offerings, enrolments (including electives), faculty assignment, COs, POs, CO-PO matrix, assessments, questions, marks, SEE, CES and audit log.","Keys and relationships stated for every table
+Absent, missing and zero marks are distinguishable
+Open questions for faculty listed"
+M2-02,Milestone 2: Backend foundation,[M2-02] Review the schema against screen and data needs,Developer B,High,M2-01,task;database;frontend;high-priority,Walk through planned screens and list any field the schema cannot store.,"Review comments on the schema PR
+Gaps resolved or recorded as issues"
+M2-03,Milestone 2: Backend foundation,"[M2-03] Restructure backend into routers, schemas and services",Developer A,High,M1-07,task;backend;high-priority,Split app/main.py into modules without changing behaviour.,"All existing endpoints return the same responses
+The existing 4 tests pass unchanged
+Calculation and export live in separate modules"
+M2-04,Milestone 2: Backend foundation,[M2-04] Decide and set up the database layer (PostgreSQL and migrations),Developer A,High,M2-01,task;backend;database;high-priority,"Choose the data-access and migration approach, record it as a decision, and add local setup instructions. Adds a dependency, so Developer B must agree.","Decision recorded in docs/DECISIONS_AND_ASSUMPTIONS.md
+Connection settings read from an environment variable
+No credentials committed"
+M2-05,Milestone 2: Backend foundation,"[M2-05] Add course, offering and student models with CRUD API",Developer A,High,M2-03;M2-04,task;backend;database;enhancement;high-priority,"Persist courses, course offerings and students with create, read, update and delete endpoints.","USN is unique
+Invalid input returns a clear validation error
+Tests cover each endpoint"
+M2-06,Milestone 2: Backend foundation,[M2-06] Add enrolment model including elective-specific registration,Developer A,High,M2-05,task;backend;database;enhancement;high-priority,Link students to course offerings so an elective has its own registered list.,"Querying an offering returns only its registered students
+A test covers an elective taken by a subset of the class"
+M2-07,Milestone 2: Backend foundation,[M2-07] Add CO and PO models with CO-PO mapping storage,Developer A,High,M2-05,task;backend;database;enhancement;high-priority,"Store COs per offering, POs per programme and the CO-PO mapping values. Storage only; no attainment formula.","CRUD for COs, POs and mapping
+Mapping values validated for range
+Tests included"
+M2-08,Milestone 2: Backend foundation,[M2-08] Add backend validation layer for USNs and marks,Developer A,High,M2-05,task;backend;testing;enhancement;high-priority,"Central validators for USN format, duplicates, mark ranges and the zero, absent and missing distinction.","Errors are returned as a list naming row and field
+Unit tests for each rule
+Nothing is silently dropped"
+M2-09,Milestone 2: Backend foundation,[M2-09] Write the API contract document for the frontend,Developer B,High,M2-03,task;documentation;frontend;high-priority,"Create docs/API_CONTRACT.md from the current OpenAPI output: endpoints, request and response shapes and the error format.","Matches /docs output
+Developer A reviews and corrects it
+Frontend mock data follows it"
+M2-10,Milestone 2: Backend foundation,[M2-10] Unit tests for backend models and validation,Developer A,Medium,M2-05;M2-06;M2-07;M2-08,task;backend;testing,Add tests for the models and validators created in this milestone.,"Each validator has passing and failing cases
+Duplicate USN and out-of-range mark covered
+pytest passes"
+M2-11,Milestone 2: Backend foundation,[M2-11] Create synthetic seed data for development and demos,Developer B,Medium,M2-09,task;testing;documentation,"Prepare fictional students, courses and marks for development, tests and demonstrations.","No real names or USNs
+Backend and frontend can both load it
+Usage documented"
+M3-01,Milestone 3: Frontend foundation,"[M3-01] Set up React folder structure, routing and API client",Developer B,High,M1-08;M1-09,task;frontend;enhancement;high-priority,"Organise src/ into pages, components and an API client with the base URL taken from environment configuration.","Existing demo page still works
+API base URL is not hard-coded
+Structure matches the layout recorded in M1-08"
+M3-02,Milestone 3: Frontend foundation,[M3-02] Build navigation and layout shell,Developer B,High,M3-01,task;frontend;enhancement;high-priority,Make the sidebar items real routes with an active state.,"Each sidebar item opens its own page
+Layout works at tablet width
+Navigation works from the keyboard"
+M3-03,Milestone 3: Frontend foundation,[M3-03] Build the dashboard page,Developer B,High,M3-02,task;frontend;enhancement;high-priority,"Show assigned courses and a status per course (roster, assessments, marks, SEE, CES).","Uses mock data until the API is ready
+Status uses text as well as colour"
+M3-04,Milestone 3: Frontend foundation,[M3-04] Build course management screens,Developer B,High,M3-02;M2-09,task;frontend;enhancement;high-priority,"List, create and edit courses and offerings.","Form validation with visible messages
+Works against mock data or the API"
+M3-05,Milestone 3: Frontend foundation,[M3-05] Build student management screens,Developer B,High,M3-02;M2-09,task;frontend;enhancement;high-priority,"Roster list with search, add student and an import preview screen.","Import preview shows valid and invalid rows with a reason per row (sample data)
+Search filters by USN and name"
+M3-06,Milestone 3: Frontend foundation,[M3-06] Create shared UI components and states,Developer B,Medium,M3-01,task;frontend,"Reusable table, form field, notice, loading and empty-state components.",Each component used on at least two pages
+M3-07,Milestone 3: Frontend foundation,[M3-07] Set up frontend testing,Developer B,Medium,M3-01,task;frontend;testing,"Add a test runner and Testing Library. Adds dev dependencies, so Developer A must agree.","npm test runs
+One smoke test passes
+CI runs the tests"
+M3-08,Milestone 3: Frontend foundation,[M3-08] Review frontend accessibility and responsive layout,Developer A,Medium,M3-03,task;frontend;testing,"Review three finished pages against a short checklist (labels, contrast, keyboard use, narrow screens).","Review comments on the relevant PR
+Problems found are filed as issues"
+M4-01,Milestone 4: Core project workflow,[M4-01] Assessment configuration API,Developer A,High,M2-07,task;backend;enhancement;high-priority,"Configure assessment components (Test, Quiz, EL), questions or criteria, maximum marks and CO mapping.","Editing a mapping creates a new version
+Missing or conflicting mappings are reported
+Tests included"
+M4-02,Milestone 4: Core project workflow,[M4-02] Assessment configuration screen,Developer B,High,M4-01;M3-02,task;frontend;enhancement;high-priority,"Screen to add components, questions, maximum marks and CO mapping.","Validation errors shown next to the field
+Saved configuration reloads correctly"
+M4-03,Milestone 4: Core project workflow,[M4-03] CIE marks entry API with validation,Developer A,High,M4-01;M2-08,task;backend;enhancement;high-priority,Store student marks per question with validation.,"Marks above maximum or below zero rejected
+Absent stored as a status, not as zero
+Blank blocks submission
+Per-cell error list returned"
+M4-04,Milestone 4: Core project workflow,[M4-04] CIE marks entry grid,Developer B,High,M4-02;M4-03,task;frontend;enhancement;high-priority,"Marks grid per component with draft, validate and submit actions.","Inline errors per cell
+Absent can be selected
+Entry works from the keyboard"
+M4-05,Milestone 4: Core project workflow,"[M4-05] SEE import: parse, validate, preview and accept",Developer A,High,M2-06;M2-08,task;backend;enhancement;high-priority,Import SEE data (CO-wise values) with a preview step before anything is saved.,"A file with only USN and total marks is rejected for CO-wise use with a clear message
+Unknown, duplicate and blank rows reported
+Unregistered elective students excluded and listed
+Re-uploading the same file does not duplicate data"
+M4-06,Milestone 4: Core project workflow,[M4-06] SEE upload screen with preview and error report,Developer B,High,M4-05,task;frontend;enhancement;high-priority,"Upload, show matched, unmatched and rejected counts and allow the error list to be downloaded.","Counts shown before acceptance
+Error list downloadable
+Behaviour for partially valid files follows the decision in M4-09"
+M4-07,Milestone 4: Core project workflow,[M4-07] CES import and item-to-CO mapping,Developer A,Medium,M4-09;M2-06,task;backend;enhancement;blocked;needs-faculty,Import survey responses and map survey items to COs. Scale and aggregation method are pending faculty approval.,"Only registered students counted
+Scale and mapping are configuration, not constants
+Tests included"
+M4-08,Milestone 4: Core project workflow,[M4-08] CES upload and mapping screen,Developer B,Medium,M4-07,task;frontend;enhancement,Upload survey data and edit item-to-CO mapping.,"Preview with counts and errors
+Mapping editable and saved"
+M4-09,Milestone 4: Core project workflow,[M4-09] Record faculty-approved methodology,Developer B,High,M1-01,task;documentation;needs-faculty;high-priority,"Take the nine open questions in docs/DECISIONS_AND_ASSUMPTIONS.md to faculty and record each answer, who gave it and when.","Every question has an answer or is marked unresolved
+Weights, thresholds, absent handling, CES method and PO method are written down
+Developer A has reviewed the record"
+M4-10,Milestone 4: Core project workflow,"[M4-10] Refactor CO attainment engine to use configurable, versioned rules",Developer A,High,M4-09;M4-03;M4-05,task;backend;enhancement;blocked;needs-faculty;high-priority,Replace the hard-coded 60/30/10 weights and threshold of 50 with course-level configuration. Calculation must refuse to run when inputs are incomplete.,"Weights and thresholds come from configuration
+Incomplete inputs block calculation and list the affected students
+Result stores the rule version
+Demo values reproducible with the demo configuration"
+M4-11,Milestone 4: Core project workflow,[M4-11] Hand-verified calculation test cases,Developer B,High,M4-09,task;testing;backend;high-priority,"Compute expected results by hand (spreadsheet) for at least two scenarios, including a score exactly at the threshold, an absent student and missing data.","Expected values and working stored in the repository
+Backend tests use them
+Any mismatch is investigated and explained"
+M4-12,Milestone 4: Core project workflow,"[M4-12] PO attainment calculation, subject to approved method",Developer A,Medium,M4-09;M2-07;M4-10,task;backend;enhancement;blocked;needs-faculty,Implement only after the method is written down in M4-09. Stays blocked otherwise.,"Method referenced to the M4-09 record
+Tests use hand-verified values"
+M4-13,Milestone 4: Core project workflow,[M4-13] CO-PO articulation matrix screen,Developer B,Medium,M2-07;M3-02,task;frontend;enhancement,Edit and view the CO-PO mapping matrix for a course.,"Values validated
+Saved matrix reloads correctly"
+M5-01,Milestone 5: Integration and reporting,[M5-01] Integrate course and student screens with the API,Developer B,High,M3-04;M3-05;M2-05;M2-06,task;frontend;enhancement;high-priority,Replace mock data with real API calls on the course and student screens.,"No mock data in the normal path
+API errors visible to the user
+Tested with the backend running"
+M5-02,Milestone 5: Integration and reporting,"[M5-02] Integrate assessment, marks and SEE flows end to end",Developer B,High,M4-02;M4-04;M4-06;M5-01,task;frontend;enhancement;high-priority,Walk the whole flow from assessment configuration to marks to SEE import in the UI against the real API.,"Flow completes with valid data
+Gaps found are filed as issues"
+M5-03,Milestone 5: Integration and reporting,[M5-03] Results dashboard,Developer B,High,M4-10;M5-02,task;frontend;enhancement;high-priority,"Per-CO actual versus target, student-level scores and a chart.","Blocked calculations show the list of missing inputs
+Numbers match the backend response exactly"
+M5-04,Milestone 5: Integration and reporting,[M5-04] Excel report generation matching the institutional six-sheet template,Developer A,High,M4-10;M4-09,task;backend;enhancement;high-priority,Rework workbook export so it matches the real template. Requires the faculty template; the current export is a simplified demo.,"Sheet names and order exact
+Layout matches the template per a written checklist
+Values equal the engine results
+Formulas versus values decision recorded
+Opens in Excel and LibreOffice"
+M5-05,Milestone 5: Integration and reporting,[M5-05] Excel export tests and side-by-side template comparison,Developer B,High,M5-04,task;testing;backend;high-priority,"Automated checks for sheet names, row counts and USN order, plus a manual comparison with the template.","Tests pass in CI
+Manual comparison result recorded in docs/DEVELOPMENT_LOG.md"
+M5-06,Milestone 5: Integration and reporting,[M5-06] Backend error handling and partial-import responses,Developer A,High,M2-08,task;backend;enhancement;high-priority,Consistent error schema and import responses that list accepted and rejected rows.,"No import silently discards a row
+Error format matches docs/API_CONTRACT.md
+Tests included"
+M5-07,Milestone 5: Integration and reporting,[M5-07] Frontend error handling and validation messages,Developer B,High,M5-06,task;frontend;enhancement;high-priority,Show backend errors at the row or cell they belong to and handle an unreachable API gracefully.,"No blank screen when the API is down
+Messages tell the user what to correct"
+M5-08,Milestone 5: Integration and reporting,"[M5-08] Audit trail for marks, mapping and enrolment changes",Developer A,Medium,M2-08;M4-03,task;backend;database;enhancement,"Record before and after values, user and time. Flag results as stale when inputs change after calculation.","Every edit is logged
+Stale flag set on later change
+Tests included"
+M5-09,Milestone 5: Integration and reporting,[M5-09] Show audit history and stale-result warnings in the UI,Developer B,Medium,M5-08,task;frontend;enhancement,Display change history and a clear warning when results need recalculation.,"History visible per course
+Warning shown on stale results"
+M5-10,Milestone 5: Integration and reporting,[M5-10] Basic authentication and roles (admin and faculty),Developer A,Medium,M2-05,task;backend;enhancement,Faculty see only their own offerings; admin manages roster and courses.,"Passwords are hashed
+No default credentials committed
+Unauthorised access returns an error and is tested"
+M5-11,Milestone 5: Integration and reporting,[M5-11] Login screen and role-based navigation,Developer B,Medium,M5-10,task;frontend;enhancement,Sign-in screen and navigation that depends on the user's role.,"Faculty cannot reach admin screens
+Session expiry handled"
+M6-01,Milestone 6: Testing and submission,"[M6-01] Backend unit test coverage for engine, validation and export",Developer A,High,M5-06,task;backend;testing;high-priority,Fill the gaps in unit tests for the rules that matter most.,"Coverage report reviewed
+pytest passes in CI"
+M6-02,Milestone 6: Testing and submission,[M6-02] Frontend component and workflow tests,Developer B,High,M3-07;M5-07,task;frontend;testing;high-priority,"Tests for marks grid validation, import preview and the results table.",Tests pass in CI
+M6-03,Milestone 6: Testing and submission,[M6-03] API integration tests for the full workflow,Developer A,High,M5-02;M5-04,task;backend;testing;high-priority,"Automate import, configure, enter marks, calculate and export, including an incomplete-data case.","Incomplete data blocks calculation
+Workbook produced and opened by the test"
+M6-04,Milestone 6: Testing and submission,[M6-04] Manual end-to-end test plan and results,Developer B,High,M5-02;M5-03,task;testing;documentation;high-priority,Write docs/TEST_REPORT.md with at least 15 scenarios including messy data and record the outcome of each.,"Pass or fail recorded per scenario
+Bugs filed as issues"
+M6-05,Milestone 6: Testing and submission,[M6-05] Backend bug-fix sweep,Developer A,High,M6-04,task;backend;bug,Close or consciously defer every open backend bug.,Each deferred bug has a written reason
+M6-06,Milestone 6: Testing and submission,[M6-06] Frontend bug-fix sweep,Developer B,High,M6-04,task;frontend;bug,Close or consciously defer every open frontend bug.,Each deferred bug has a written reason
+M6-07,Milestone 6: Testing and submission,[M6-07] User guide and updated README setup,Developer B,Medium,M5-03,task;documentation,Write a short faculty-facing guide and bring the README setup steps up to date.,"Developer A follows the README on a clean machine and succeeds
+Screenshots use synthetic data only"
+M6-08,Milestone 6: Testing and submission,"[M6-08] Update architecture, database and API documentation",Developer A,Medium,M5-04,task;documentation;backend,Make docs match the final code.,"Developer B reviews
+No statement in the docs contradicts the code"
+M6-09,Milestone 6: Testing and submission,"[M6-09] Demo environment, seed data and fallback files",Developer A,Medium,M6-03,task;backend;documentation,"Reproducible demo start, synthetic seed data and a pre-generated workbook as fallback.","Fresh start works from the README
+Fallback workbook stored outside the repo or marked synthetic"
+M6-10,Milestone 6: Testing and submission,"[M6-10] Demo script, slides update and rehearsal",Developer B,Medium,M6-07,task;documentation,"Update docs/TOMORROW_DEMO.md and the slides, then rehearse.","Script timed
+Both developers present their own module
+Limitations match docs/DECISIONS_AND_ASSUMPTIONS.md"
+M6-11,Milestone 6: Testing and submission,[M6-11] Final release: merge develop to main and tag,Developer A,High,M6-05;M6-06;M6-10,task;setup;high-priority,Open a reviewed PR from develop to main and tag the submitted version.,"PR approved by Developer B
+Repository checked for secrets and real student data
+Tag created"
