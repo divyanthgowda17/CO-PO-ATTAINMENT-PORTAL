@@ -1,32 +1,118 @@
 # CO–PO Attainment Portal
 
-**Standardizing CO–PO Attainment** — an MCA minor project (RV College of Engineering, Department of MCA).
+**Standardizing CO–PO Attainment** — MCA minor project, Department of MCA.
 
-The goal is a centralized web portal that replaces the manual consolidation of CIE, SEE and CES data in separate Excel files with a validated, auditable workflow that produces the institutional six-sheet CO–PO attainment workbook.
+A centralized web portal that replaces manual consolidation of CIE, SEE and CES spreadsheets: faculty enter or import
+assessment data, the system validates it, calculates CO and PO attainment with **configurable, versioned institutional
+rules**, and generates the standard **six-sheet Excel workbook**.
 
-> **Academic-rule notice:** The sample workbook supplied for analysis shows CIE 60%, SEE 30%, CES 10%, a student-level CO score target of 50, and editable cohort target percentages in the Course Details sheet. These are implemented as **demo defaults**, not declared universal RVCE rules. Confirm the applicable course's official method with faculty before using real marks. See [docs/DECISIONS_AND_ASSUMPTIONS.md](docs/DECISIONS_AND_ASSUMPTIONS.md).
+> **Academic-rule notice.** The supplied sample workbook shows CIE 60 % / SEE 30 % / CES 10 % and a student threshold
+> of 50. The portal ships these only as a **demonstration configuration**. Every result calculated with a non-approved
+> configuration is labelled *demonstration* in the UI and in the Excel file. Faculty must confirm the rules listed in
+> [docs/DECISIONS_AND_ASSUMPTIONS.md](docs/DECISIONS_AND_ASSUMPTIONS.md) before official use. All bundled data is synthetic.
 
-## Objectives
-- Reduce manual Excel consolidation and repeated calculation.
-- Standardize data entry and attainment calculation across courses.
-- Catch errors early: duplicate or malformed USNs, missing or out-of-range marks, students not registered for a course or elective.
-- Support theory, theory-plus-lab, lab-only and elective courses through configuration rather than hard-coded rules.
-- Produce a reproducible, downloadable six-sheet Excel report.
-- Provide access control and an audit trail.
+## Features
 
-## Current status
-**Demo MVP only.** The starter code runs, but it is a prototype, not the finished system.
-
-| Area | State |
+| Area | What works |
 |---|---|
-| Backend (FastAPI) | Runs. In-memory data for 8 synthetic students. 4 tests pass (checked when this repository was prepared). |
-| Frontend (React + Vite) | Builds. Single-page demo: edit targets, calculate, download. |
-| Excel export | Simplified workbook with the six expected sheet names. Not yet a copy of the institutional template. |
-| Database | None. PostgreSQL is planned. |
-| Authentication | None. |
-| Methodology | Demo defaults only. Faculty confirmation pending. |
+| Authentication | JWT login, bcrypt password hashing, roles **admin / faculty / department coordinator**, password change, account disable |
+| Authorization | Enforced in the API per role and per course offering (faculty: assigned offerings only; coordinators: own department, read-only) |
+| Academic data | Departments, programs, POs/PSOs, academic years, semesters, courses (theory, theory+lab, lab, elective), offerings per semester/section, faculty assignment, student master list, enrolment, elective registrations, NSAR/NSSR/withdrawn status |
+| Outcomes | COs with % in syllabus, student threshold, baseline and adjusted targets; CO–PO articulation matrix with configurable levels and missing-mapping warnings |
+| CIE | Assessments (test, quiz, experiential, assignment, lab, improvement…), question paper with max marks and CO mapping (multi-CO supported), marks grid with keyboard navigation and Excel paste, absent/exempt (never zero), validation, draft → submit, admin reopen |
+| SEE | CO-wise upload (fraction or % auto-detected safely) or manual entry; question-wise SEE paper as an alternative; **total-only files rejected** with an explanation |
+| CES | Survey scale and labels, items mapped to COs, response import with elective/roster checks, item statistics, non-respondent tracking |
+| Imports | Reusable wizard: upload → column detection → preview → row-level errors/warnings → correct or exclude rows → commit valid rows → summary; full import history |
+| Calculation | Pure engine with every institutional rule as a parameter; versioned configs (frozen once used), approval workflow; per-student, per-CO and course results with step-by-step explanations; stored input snapshot + fingerprint; **one-click reproducibility check** |
+| PO attainment | Separate engine; articulation-weighted method clearly labelled demonstration until approved |
+| Reports | Six-sheet workbook reproducing the sample layout (positions, merges, fonts, borders, formats, widths, formulas), in-browser preview, download, history |
+| Dashboard | Role-scoped stats and charts (CO vs target, course & semester comparison, PO overview, CIE/SEE/CES contribution, distribution) with filters and table views; incomplete-data monitor |
+| Audit | Logins (incl. failures), user/course/offering changes, imports, marks saves/submissions, configuration changes, calculations, report generation/download |
 
-Planned work is broken into milestones in [docs/PROJECT_ROADMAP.md](docs/PROJECT_ROADMAP.md) and individual tasks in [docs/TASKS.md](docs/TASKS.md).
+## Quick start (Docker)
+
+Requirements: Docker with Compose v2.
+
+```bash
+cp .env.example .env          # then edit POSTGRES_PASSWORD and SECRET_KEY
+docker compose up --build
+```
+
+Open **http://localhost:8080**. On first start the backend applies migrations and (with `SEED_DEMO_DATA=true`) loads
+synthetic demo data:
+
+| Role | Email | Password |
+|---|---|---|
+| Administrator | admin@demo.local | Demo@12345 |
+| Faculty | faculty1@demo.local / faculty2@demo.local | Demo@12345 |
+| Department coordinator | coordinator@demo.local | Demo@12345 |
+
+Change or disable these accounts before any real use (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+
+## Local development
+
+Requirements: Python 3.12, Node 22+, Docker (for PostgreSQL) or a local PostgreSQL 16.
+
+```bash
+# database
+docker run -d --name copo-dev-db -e POSTGRES_USER=copo -e POSTGRES_PASSWORD=copo -e POSTGRES_DB=copo -p 127.0.0.1:5432:5432 postgres:16-alpine
+
+# backend (terminal 1)
+cd backend
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+alembic upgrade head
+python -m app.seed                                     # synthetic demo data (optional)
+uvicorn app.main:app --reload --port 8000              # API docs: http://localhost:8000/docs
+
+# frontend (terminal 2)
+cd frontend
+npm ci
+npm run dev                                            # http://localhost:5173 (proxies /api to :8000)
+```
+
+## Tests
+
+```bash
+cd backend && pytest -q                 # 42 tests: engine (incl. sample-workbook reproduction), API, permissions, imports, reports
+cd frontend && npm test                 # 16 tests: login, guards, dashboard, data table, marks entry, import wizard, reports
+cd frontend && npm run typecheck && npm run build
+```
+
+CI (`.github/workflows/ci.yml`) runs both suites, the production build, and `alembic upgrade head && alembic check`
+against PostgreSQL.
+
+## Repository layout
+
+```
+backend/                    FastAPI application                      (Developer A)
+  app/core/                 settings, database, security
+  app/models/               SQLAlchemy models (academic, assessment, system)
+  app/schemas/              Pydantic request/response models
+  app/api/routes/           HTTP routes (auth, organisation, courses, students, assessments, SEE/CES, imports, attainment, dashboard)
+  app/services/engine/      pure CO and PO calculation engines + parameter schema
+  app/services/importers/   Excel/CSV reader and per-kind validators
+  app/services/reports/     six-sheet workbook builder
+  app/seed.py               synthetic demo data
+  alembic/                  migrations
+  tests/
+frontend/                   React + Vite + TypeScript + Tailwind       (Developer B)
+  src/api, src/auth, src/components, src/pages, src/test
+docs/                       decisions, architecture, deployment, tasks, team plan, log
+docker-compose.yml          db + backend + frontend (nginx)
+```
+
+## Documentation
+
+| File | Purpose |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data model, calculation flow, security |
+| [docs/DECISIONS_AND_ASSUMPTIONS.md](docs/DECISIONS_AND_ASSUMPTIONS.md) | Evidence from the source files, demo defaults, **questions for faculty** |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production deployment, backups, upgrades |
+| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Acceptance criteria → status; what remains |
+| [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | Dated record of work |
+| [CONTRIBUTING.md](CONTRIBUTING.md), [docs/TEAM_PLAN.md](docs/TEAM_PLAN.md), [docs/TASKS.md](docs/TASKS.md), [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md) | Team workflow, branches, issues |
 
 ## Team
 
@@ -35,104 +121,6 @@ Planned work is broken into milestones in [docs/PROJECT_ROADMAP.md](docs/PROJECT
 | Developer A | _TODO: name_ | _TODO: @username_ | Backend and data engineering |
 | Developer B | _TODO: name_ | _TODO: @username_ | Frontend and user experience |
 | Guide / faculty | _TODO: name_ | — | Reviews methodology |
-
-Division of work and review pairing: [docs/TEAM_PLAN.md](docs/TEAM_PLAN.md).
-
-## Stack
-- Frontend: React + Vite
-- Backend: Python + FastAPI
-- Export: openpyxl
-- Demo storage: in-memory seed data (resets when the backend restarts)
-- Planned storage: PostgreSQL
-- Version control: Git and GitHub
-
-## Repository layout
-```
-.
-├── backend/                 FastAPI application (Developer A)
-│   ├── app/main.py
-│   ├── tests/
-│   └── requirements.txt
-├── frontend/                React + Vite application (Developer B)
-│   ├── src/
-│   └── package.json
-├── docs/                    Plans, tasks, decisions, development log
-├── scripts/github_setup.py  Optional helper to create labels, milestones and issues
-├── .github/                 PR template and issue templates
-├── CONTRIBUTING.md
-└── README.md
-```
-
-## Setup
-
-### Requirements
-- Python 3.10+
-- Node.js 18+ and npm
-- Git
-
-### Backend
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate       # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-pytest                          # should pass
-uvicorn app.main:app --reload --port 8000
-```
-API docs: http://localhost:8000/docs · Health check: http://localhost:8000/api/health
-
-### Frontend
-Open a second terminal:
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Open the URL printed by Vite (normally http://localhost:5173). The backend must be running on port 8000.
-
-> `frontend/package.json` currently uses `"latest"` for every dependency and has no lockfile, so two machines can install different versions. Task M1-09 fixes this.
-
-## Features in the demo
-- Course and CO metadata for an illustrative DevOps Automation course
-- Editable student-level CO score threshold and per-CO cohort target %
-- Sample CIE / SEE / CES CO-wise data for 8 synthetic students
-- Validation of target ranges
-- CO score = CIE × 0.60 + SEE × 0.30 + CES × 0.10
-- A student attains a CO when the weighted score meets the configured threshold
-- Course actual attainment % = students attaining the CO ÷ eligible enrolled students × 100
-- Target met when actual attainment % ≥ configured cohort target %
-- Six-sheet Excel export: Course Details, Student List, CIE, SEE, CES, CO Attainment
-
-Demo walkthrough: [docs/TOMORROW_DEMO.md](docs/TOMORROW_DEMO.md).
-
-## Important data limitations
-- The sample workbook has a SEE sheet with CO1–CO4 values, and the supplied source folders include CO-wise SEE files, so the demo accepts **CO-wise SEE values**.
-- A SEE file with only USN and total marks cannot give defensible CO-wise scores. The portal must reject it for CO-wise calculation, or mark SEE as pending, until a question-level mapping or a faculty-approved alternative exists.
-- The demo uses synthetic student IDs. **Do not commit real student names, USNs or marks.**
-- CES scale, item-to-CO mapping and aggregation are simplified in the demo and need faculty confirmation.
-
-## Known limitations
-- No authentication or role-based access.
-- Data resets when the API restarts.
-- No PostgreSQL integration.
-- CIE is CO-wise percentages; question-level assessment setup is not built.
-- CES import parsing and exact template fidelity are not built.
-- No CO-to-PO calculation yet.
-
-## Working on this project
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first commit. In short: never commit to `main`; branch from `develop`; open a pull request; the other developer reviews it.
-
-## Documentation index
-| File | Purpose |
-|---|---|
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, commits, pull requests, reviews, merge conflicts |
-| [docs/TEAM_PLAN.md](docs/TEAM_PLAN.md) | Who owns what, review pairing |
-| [docs/PROJECT_ROADMAP.md](docs/PROJECT_ROADMAP.md) | Phases, milestones, dependencies, risks |
-| [docs/TASKS.md](docs/TASKS.md) | All tasks with IDs, owners, acceptance criteria |
-| [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md) | Creating the repository, labels, board; kickoff checklist |
-| [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | Dated record of meaningful progress |
-| [docs/DECISIONS_AND_ASSUMPTIONS.md](docs/DECISIONS_AND_ASSUMPTIONS.md) | Evidence, demo defaults, open faculty questions |
-| [docs/TOMORROW_DEMO.md](docs/TOMORROW_DEMO.md) | Demo script and fallback plan |
 
 ## License
 No license has been selected. All rights reserved by the authors until the team and institution decide otherwise.
