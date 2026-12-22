@@ -747,7 +747,7 @@ Priority: High = needed for the working demo, Medium = needed for a complete pro
 - **Issue title:** `[M6-10] Demo script, slides update and rehearsal`
 - **Assigned:** Developer B · **Priority:** Medium · **Depends on:** M6-07
 - **Labels:** task, documentation
-- **Description:** Update docs/TOMORROW_DEMO.md and the slides, then rehearse.
+- **Description:** Prepare the script and the slides, then rehearse.
 - **Acceptance criteria:**
   - [ ] Script timed
   - [ ] Both developers present their own module

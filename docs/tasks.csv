@@ -168,7 +168,7 @@ M6-08,Milestone 6: Testing and submission,"[M6-08] Update architecture, database
 No statement in the docs contradicts the code"
 M6-09,Milestone 6: Testing and submission,"[M6-09] Demo environment, seed data and fallback files",Developer A,Medium,M6-03,task;backend;documentation,"Reproducible demo start, synthetic seed data and a pre-generated workbook as fallback.","Fresh start works from the README
 Fallback workbook stored outside the repo or marked synthetic"
-M6-10,Milestone 6: Testing and submission,"[M6-10] Demo script, slides update and rehearsal",Developer B,Medium,M6-07,task;documentation,"Update docs/TOMORROW_DEMO.md and the slides, then rehearse.","Script timed
+M6-10,Milestone 6: Testing and submission,"[M6-10] Demo script, slides update and rehearsal",Developer B,Medium,M6-07,task;documentation,"Prepare the script and the slides, then rehearse.","Script timed
 Both developers present their own module
 Limitations match docs/DECISIONS_AND_ASSUMPTIONS.md"
 M6-11,Milestone 6: Testing and submission,[M6-11] Final release: merge develop to main and tag,Developer A,High,M6-05;M6-06;M6-10,task;setup;high-priority,Open a reviewed PR from develop to main and tag the submitted version.,"PR approved by Developer B
