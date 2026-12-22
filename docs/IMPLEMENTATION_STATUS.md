@@ -20,7 +20,7 @@ Status of the project acceptance criteria, as verified on 2026-11-29.
 | 14 | Important operations audited | Done | Audit assertions in report test |
 | 15 | Backend and frontend tests pass | Done | 54 backend, 16 frontend |
 | 16 | Starts with the documented process | Done | `docker compose up --build` verified; local dev verified |
-| 17 | Two independent workstreams | Partly | Separate branches `feat/backend-development` and `feat/frontend-development` exist; the code was written with AI assistance in one session, so authorship must be represented honestly (see below) |
+| 17 | Two independent workstreams | Partly | Backend work is in pull request [#1](https://github.com/divyanthgowda17/CO-PO-ATTAINMENT-PORTAL/pull/1) and frontend work in [#2](https://github.com/divyanthgowda17/CO-PO-ATTAINMENT-PORTAL/pull/2); both reached `main` through [#4](https://github.com/divyanthgowda17/CO-PO-ATTAINMENT-PORTAL/pull/4); the code was written with AI assistance in one session, so authorship must be represented honestly (see below) |
 
 ## Verification performed
 
