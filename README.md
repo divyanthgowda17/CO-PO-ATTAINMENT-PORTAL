@@ -6,10 +6,9 @@ A centralized web portal that replaces manual consolidation of CIE, SEE and CES 
 assessment data, the system validates it, calculates CO and PO attainment with **configurable, versioned institutional
 rules**, and generates the standard **six-sheet Excel workbook**.
 
-> **Academic-rule notice.** The supplied sample workbook shows CIE 60 % / SEE 30 % / CES 10 % and a student threshold
-> of 50. The portal ships these only as a **demonstration configuration**. Every result calculated with a non-approved
-> configuration is labelled *demonstration* in the UI and in the Excel file. Faculty must confirm the rules listed in
-> [docs/DECISIONS_AND_ASSUMPTIONS.md](docs/DECISIONS_AND_ASSUMPTIONS.md) before official use. All bundled data is synthetic.
+> **Calculation rules.** The rule set "RVCE MCA CO attainment method" (CIE 60 / SEE 30 / CES 10) follows the department's
+> own workbooks and was checked against six of them: see [docs/VALIDATION_REPORT.md](docs/VALIDATION_REPORT.md). Results
+> from rules that are not approved are marked *provisional* in the portal and in the Excel file.
 
 ## Features
 
@@ -19,13 +18,13 @@ rules**, and generates the standard **six-sheet Excel workbook**.
 | Authorization | Enforced in the API per role and per course offering (faculty: assigned offerings only; coordinators: own department, read-only) |
 | Academic data | Departments, programs, POs/PSOs, academic years, semesters, courses (theory, theory+lab, lab, elective), offerings per semester/section, faculty assignment, student master list, enrolment, elective registrations, NSAR/NSSR/withdrawn status |
 | Outcomes | COs with % in syllabus, student threshold, baseline and adjusted targets; CO–PO articulation matrix with configurable levels and missing-mapping warnings |
-| CIE | Assessments (test, quiz, experiential, assignment, lab, improvement…), question paper with max marks and CO mapping (multi-CO supported), marks grid with keyboard navigation and Excel paste, absent/exempt (never zero), validation, draft → submit, admin reopen |
+| CIE | Assessments (test, quiz, experiential, assignment, lab, improvement…), question paper with max marks and CO mapping (multi-CO, with optional fixed shares), best-of groups and mark scaling, marks grid with keyboard navigation and Excel paste, absent/exempt (never zero), validation, draft → submit, admin reopen |
 | SEE | CO-wise upload (fraction or % auto-detected safely) or manual entry; question-wise SEE paper as an alternative; **total-only files rejected** with an explanation |
 | CES | Survey scale and labels, items mapped to COs, response import with elective/roster checks, item statistics, non-respondent tracking |
 | Imports | Reusable wizard: upload → column detection → preview → row-level errors/warnings → correct or exclude rows → commit valid rows → summary; full import history |
 | Calculation | Pure engine with every institutional rule as a parameter; versioned configs (frozen once used), approval workflow; per-student, per-CO and course results with step-by-step explanations; stored input snapshot + fingerprint; **one-click reproducibility check** |
-| PO attainment | Separate engine; articulation-weighted method clearly labelled demonstration until approved |
-| Reports | Six-sheet workbook reproducing the sample layout (positions, merges, fonts, borders, formats, widths, formulas), in-browser preview, download, history |
+| PO attainment | Separate engine; articulation-weighted method marked provisional until approved |
+| Reports | Six-sheet workbook reproducing the sample layout (positions, merges, fonts, borders, formats, widths, formulas) with native Excel graphs, in-browser preview, download, history |
 | Dashboard | Role-scoped stats and charts (CO vs target, course & semester comparison, PO overview, CIE/SEE/CES contribution, distribution) with filters and table views; incomplete-data monitor |
 | Audit | Logins (incl. failures), user/course/offering changes, imports, marks saves/submissions, configuration changes, calculations, report generation/download |
 
@@ -38,16 +37,22 @@ cp .env.example .env          # then edit POSTGRES_PASSWORD and SECRET_KEY
 docker compose up --build
 ```
 
-Open **http://localhost:8080**. On first start the backend applies migrations and (with `SEED_DEMO_DATA=true`) loads
-synthetic demo data:
+Open **http://localhost:8080**. The database is created on first start and is empty. Then either create the first
+administrator:
 
-| Role | Email | Password |
-|---|---|---|
-| Administrator | admin@demo.local | Demo@12345 |
-| Faculty | faculty1@demo.local / faculty2@demo.local | Demo@12345 |
-| Department coordinator | coordinator@demo.local | Demo@12345 |
+```bash
+docker compose exec backend python -m app.create_admin you@college.edu "Your Name"
+```
 
-Change or disable these accounts before any real use (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+or load the department's course workbooks, which also creates the administrator and faculty accounts:
+
+```bash
+docker compose run --rm --no-deps --entrypoint python -v "/path/to/workbooks:/data:ro" backend -m app.college.load /data
+```
+
+The loader prints each new password once. Add `--logins /data/logins.csv` (columns `name,email`) to use real college
+addresses; otherwise it makes placeholders ending in `@copo.local`, which an administrator can change under Users.
+Courses that are already in the portal are skipped.
 
 ## Local development
 
@@ -63,7 +68,7 @@ python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\
 pip install -r requirements-dev.txt
 cp .env.example .env
 alembic upgrade head
-python -m app.seed                                     # synthetic demo data (optional)
+python -m app.create_admin you@college.edu "Your Name"
 uvicorn app.main:app --reload --port 8000              # API docs: http://localhost:8000/docs
 
 # frontend (terminal 2)
@@ -75,7 +80,7 @@ npm run dev                                            # http://localhost:5173 (
 ## Tests
 
 ```bash
-cd backend && pytest -q                 # 42 tests: engine (incl. sample-workbook reproduction), API, permissions, imports, reports
+cd backend && pytest -q                 # 54 tests: engine (incl. sample-workbook reproduction), API, permissions, imports, reports
 cd frontend && npm test                 # 16 tests: login, guards, dashboard, data table, marks entry, import wizard, reports
 cd frontend && npm run typecheck && npm run build
 ```
@@ -94,7 +99,8 @@ backend/                    FastAPI application                      (Developer 
   app/services/engine/      pure CO and PO calculation engines + parameter schema
   app/services/importers/   Excel/CSV reader and per-kind validators
   app/services/reports/     six-sheet workbook builder
-  app/seed.py               synthetic demo data
+  app/college/              readers, loader and verification for the department's workbooks
+  app/create_admin.py       creates or resets an administrator
   alembic/                  migrations
   tests/
 frontend/                   React + Vite + TypeScript + Tailwind       (Developer B)
@@ -108,7 +114,8 @@ docker-compose.yml          db + backend + frontend (nginx)
 | File | Purpose |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data model, calculation flow, security |
-| [docs/DECISIONS_AND_ASSUMPTIONS.md](docs/DECISIONS_AND_ASSUMPTIONS.md) | Evidence from the source files, demo defaults, **questions for faculty** |
+| [docs/DECISIONS_AND_ASSUMPTIONS.md](docs/DECISIONS_AND_ASSUMPTIONS.md) | Evidence from the source files, default rules, **questions for faculty** |
+| [docs/VALIDATION_REPORT.md](docs/VALIDATION_REPORT.md) | Portal results compared with six real course workbooks |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production deployment, backups, upgrades |
 | [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Acceptance criteria → status; what remains |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | Dated record of work |

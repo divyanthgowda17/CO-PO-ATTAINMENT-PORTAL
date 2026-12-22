@@ -156,7 +156,8 @@ def save_ces(offering_id: int, body: CesSurveyIn, db: Session = Depends(get_db),
                 db.flush()
                 survey.items.append(item)
             item.text = it.text
-            item.co_links = [CesItemCoMapping(co_id=c) for c in dict.fromkeys(it.co_ids)]
+            links = {l.co_id: l for l in item.co_links}  # reuse: a replaced row would clash with the unique key
+            item.co_links = [links.get(c) or CesItemCoMapping(co_id=c) for c in dict.fromkeys(it.co_ids)]
         keep = set(nums)
         for i in list(survey.items):
             if i.number not in keep:

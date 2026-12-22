@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 from app.models.academic import TimestampMixin, User
 
-CONFIG_STATUS = ("draft", "demo", "approved", "archived")
+CONFIG_STATUS = ("draft", "approved", "archived")
 
 
 class CalculationConfig(TimestampMixin, Base):
@@ -18,7 +18,7 @@ class CalculationConfig(TimestampMixin, Base):
 
     Parameters are immutable once a config has been used by a run: editing creates a
     new version so every stored run stays reproducible. Only status 'approved' produces
-    results that are not labelled as demonstration output.
+    final results; runs with a draft are marked provisional.
     """
     __tablename__ = "calculation_configs"
     __table_args__ = (
@@ -49,7 +49,7 @@ class CalculationRun(TimestampMixin, Base):
     input_fingerprint: Mapped[str] = mapped_column(String(64))
     engine_version: Mapped[str] = mapped_column(String(20))
     results: Mapped[dict] = mapped_column(JSON)
-    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_provisional: Mapped[bool] = mapped_column(Boolean, default=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_by: Mapped[User | None] = relationship()
 
@@ -63,7 +63,7 @@ class GeneratedReport(TimestampMixin, Base):
     content: Mapped[bytes] = mapped_column(LargeBinary)
     size_bytes: Mapped[int] = mapped_column(Integer)
     sha256: Mapped[str] = mapped_column(String(64))
-    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_provisional: Mapped[bool] = mapped_column(Boolean, default=True)
     preview: Mapped[dict] = mapped_column(JSON)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_by: Mapped[User | None] = relationship()

@@ -34,8 +34,8 @@ export function Card({ title, actions, children, className, subtitle, padded = t
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 px-4 py-3">
           <div>
-            {title && <h2 className="text-sm font-semibold text-slate-800">{title}</h2>}
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+            {title && <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>}
+            {subtitle && <p className="mt-0.5 text-xs text-slate-600">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
@@ -55,9 +55,9 @@ export function Badge({ tone = "gray", children, className }: { tone?: Tone; chi
   return <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", badgeTones[tone], className)}>{children}</span>;
 }
 
-export function DemoBadge({ demo }: { demo: boolean | null | undefined }) {
-  if (demo === null || demo === undefined) return null;
-  return demo ? <Badge tone="amber" className="uppercase">Demo · not approved</Badge> : <Badge tone="green">Approved rules</Badge>;
+export function ProvisionalBadge({ provisional }: { provisional: boolean | null | undefined }) {
+  if (provisional === null || provisional === undefined) return null;
+  return provisional ? <Badge tone="amber">Provisional: rules not approved</Badge> : <Badge tone="green">Approved rules</Badge>;
 }
 
 export function Spinner({ label = "Loading…" }: { label?: string }) {
@@ -116,8 +116,8 @@ export function PageHeader({ title, subtitle, actions, breadcrumb }: { title: Re
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         {breadcrumb && <div className="mb-1 text-xs text-slate-500">{breadcrumb}</div>}
-        <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-3xl text-sm text-slate-600">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -127,13 +127,13 @@ export function PageHeader({ title, subtitle, actions, breadcrumb }: { title: Re
 export function StatCard({ label, value, hint, icon, tone = "navy" }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: "navy" | "green" | "amber" | "red" | "slate" }) {
   const ring = { navy: "bg-navy-50 text-navy-700", green: "bg-emerald-50 text-emerald-700", amber: "bg-amber-50 text-amber-700", red: "bg-red-50 text-red-700", slate: "bg-slate-100 text-slate-600" }[tone];
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-card">
-      {icon && <div className={cx("rounded-md p-2", ring)}>{icon}</div>}
-      <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-        <p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
-        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-card">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm text-slate-600">{label}</p>
+        {icon && <div className={cx("rounded-md p-1.5", ring)} aria-hidden>{icon}</div>}
       </div>
+      <p className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">{value}</p>
+      {hint && <p className="mt-1 text-xs text-slate-600">{hint}</p>}
     </div>
   );
 }
@@ -175,5 +175,7 @@ export const fmt = {
   pct: (v: number | null | undefined, d = 1) => (v === null || v === undefined ? "—" : `${v.toFixed(d)}%`),
   num: (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "—" : Number.isInteger(v) ? String(v) : v.toFixed(d)),
   date: (v: string | null | undefined) => (v ? new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—"),
+  /** "ALL" is a whole-batch course, so there is no section to show. */
+  section: (s: string | undefined) => (!s || s === "ALL" ? "" : ` (${s})`),
   courseType: (t: string) => ({ theory: "Theory", theory_lab: "Theory + Lab", lab: "Lab", elective: "Elective" }[t] ?? t),
 };

@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Assessment, CesResponse, CesSurvey, CoPoMapping, CourseOffering, Enrolment, SeeCoScore, StudentMark,
+    Assessment, AssessmentQuestion, CesResponse, CesSurvey, CoPoMapping, CourseOffering, Enrolment, SeeCoScore, StudentMark,
 )
 
 
@@ -31,6 +31,14 @@ def readiness(db: Session, off: CourseOffering) -> dict:
     mapped_cos = {l.co_id for a in cie for q in a.questions for l in q.co_links}
     no_cie = [c.code for c in cos if c.id not in mapped_cos]
     add("cie_cos", not no_cie, "Every CO assessed in CIE", ("Not assessed: " + ", ".join(no_cie)) if no_cie else "", "warning")
+
+    over = db.execute(
+        select(Assessment.name, func.count()).join(AssessmentQuestion, AssessmentQuestion.assessment_id == Assessment.id)
+        .join(StudentMark, StudentMark.question_id == AssessmentQuestion.id)
+        .where(Assessment.offering_id == off.id, StudentMark.marks > AssessmentQuestion.max_marks)
+        .group_by(Assessment.name).order_by(Assessment.name)).all()
+    add("marks_range", not over, "Marks within question maximum",
+        "Above the maximum: " + ", ".join(f"{n} in {name}" for name, n in over) if over else "", "warning")
 
     if off.see_mode == "co_wise":
         n_see = db.scalar(select(func.count(func.distinct(SeeCoScore.student_id))).where(SeeCoScore.offering_id == off.id)) or 0

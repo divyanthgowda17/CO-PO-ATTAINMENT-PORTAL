@@ -39,7 +39,7 @@ export function CoursesPage() {
               { key: "course_title", header: "Title", className: "whitespace-normal min-w-[200px]" },
               { key: "course_type", header: "Type", render: (o) => <Badge tone={o.course_type === "elective" ? "violet" : "blue"}>{fmt.courseType(o.course_type)}</Badge> },
               { key: "term", header: "Year / semester", value: (o) => `${o.academic_year} ${o.semester_label}`, render: (o) => <>{o.academic_year} · {o.semester_label}</> },
-              { key: "section", header: "Sec" },
+              { key: "batch_label", header: "Batch", render: (o) => <>{o.batch_label ?? "—"}{fmt.section(o.section)}</> },
               { key: "faculty", header: "Faculty", value: (o) => o.faculty.map((f) => f.user_name).join(", "), render: (o) => o.faculty.map((f) => f.user_name).join(", ") || <span className="text-amber-700">Unassigned</span> },
               { key: "student_count", header: "Students", align: "right" },
               { key: "co_count", header: "COs", align: "right" },

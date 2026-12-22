@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, downloadFile } from "@/api/client";
 import type { Report, RunSummary } from "@/api/types";
 import { SheetPreview } from "@/components/SheetPreview";
-import { Alert, Badge, Button, Card, DemoBadge, EmptyState, Spinner, fmt } from "@/components/ui";
+import { Alert, Badge, Button, Card, ProvisionalBadge, EmptyState, Spinner, fmt } from "@/components/ui";
 import { DataTable } from "@/components/ui/DataTable";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -14,7 +14,7 @@ export function ReportPreviewModal({ reportId, onClose }: { reportId: number; on
   const toast = useToast();
   const { data, loading, error } = useApi<Report>(`/reports/${reportId}/preview`);
   return (
-    <Modal open onClose={onClose} size="xl" title={data ? <span className="flex items-center gap-2">{data.filename} <DemoBadge demo={data.is_demo} /></span> : "Report preview"}
+    <Modal open onClose={onClose} size="xl" title={data ? <span className="flex items-center gap-2">{data.filename} <ProvisionalBadge provisional={data.is_provisional} /></span> : "Report preview"}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Close</Button>
         {data && <Button icon={<Download className="h-4 w-4" />} onClick={async () => { try { await downloadFile(`/reports/${data.id}/download`, data.filename); toast.success("Download started"); } catch (e) { toast.fromError(e); } }}>Download .xlsx</Button>}
@@ -50,12 +50,12 @@ export function ReportsTab({ offering: off, goTo }: TabProps) {
 
   return (
     <div className="space-y-4">
-      <Card title="Standard six-sheet workbook" subtitle="1. Course Details · 2. Student List · 3. CIE · 4. SEE · 5. CES · 6. CO Attainment — generated from a stored calculation run, so the report always matches that run.">
+      <Card title="Standard six-sheet workbook" subtitle="1. Course Details · 2. Student List · 3. CIE · 4. SEE · 5. CES · 6. CO Attainment — generated from a stored calculation run, so the report always matches that run. Graphs are on sheets 1 and 6.">
         {runs.loading && !runs.data ? <Spinner /> : !latest ? (
           <EmptyState title="Calculate attainment first" action={<Button onClick={() => goTo("attainment")}>Go to attainment</Button>}>Reports are generated from a calculation run.</EmptyState>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
-            <div className="text-sm text-slate-600">Latest run <b>#{latest.id}</b> · {fmt.date(latest.created_at)} · {latest.config_label} <DemoBadge demo={latest.is_demo} /></div>
+            <div className="text-sm text-slate-600">Latest run <b>#{latest.id}</b> · {fmt.date(latest.created_at)} · {latest.config_label} <ProvisionalBadge provisional={latest.is_provisional} /></div>
             <Button className="ml-auto" icon={<FileSpreadsheet className="h-4 w-4" />} loading={busy} onClick={generate}>Generate report from run #{latest.id}</Button>
           </div>
         )}
@@ -64,7 +64,7 @@ export function ReportsTab({ offering: off, goTo }: TabProps) {
         <DataTable rows={reports.data ?? []} rowKey={(r) => r.id} searchable={false} empty="No reports generated yet." columns={[
           { key: "filename", header: "File", className: "whitespace-normal", render: (r) => <span className="font-medium">{r.filename}</span> },
           { key: "run_id", header: "Run", render: (r) => `#${r.run_id}` },
-          { key: "is_demo", header: "Status", render: (r) => r.is_demo ? <Badge tone="amber">demo</Badge> : <Badge tone="green">approved rules</Badge> },
+          { key: "is_provisional", header: "Status", render: (r) => r.is_provisional ? <Badge tone="amber">Provisional</Badge> : <Badge tone="green">Final</Badge> },
           { key: "created_at", header: "Generated", render: (r) => fmt.date(r.created_at) },
           { key: "created_by", header: "By" },
           { key: "size_bytes", header: "Size", align: "right", render: (r) => `${(r.size_bytes / 1024).toFixed(0)} KB` },

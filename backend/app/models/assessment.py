@@ -31,6 +31,11 @@ class Assessment(TimestampMixin, Base):
     assessment_date: Mapped[date | None] = mapped_column(Date)
     include_in_attainment: Mapped[bool] = mapped_column(Boolean, default=True)
     order: Mapped[int] = mapped_column(Integer, default=0)
+    # Marks are multiplied by this before they count ("50 reduced to 25" = 0.5).
+    scale_factor: Mapped[float] = mapped_column(Float, default=1.0, server_default="1")
+    # Assessments with the same group name compete; the best `best_of_count` count per student.
+    best_of_group: Mapped[str | None] = mapped_column(String(50))
+    best_of_count: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(10), default="draft")
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     submitted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -60,6 +65,8 @@ class QuestionCoMapping(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     question_id: Mapped[int] = mapped_column(ForeignKey("assessment_questions.id", ondelete="CASCADE"), index=True)
     co_id: Mapped[int] = mapped_column(ForeignKey("course_outcomes.id", ondelete="CASCADE"), index=True)
+    # Fraction of the question's marks that belongs to this CO. Null = the calculation rules decide.
+    share: Mapped[float | None] = mapped_column(Float)
     question: Mapped[AssessmentQuestion] = relationship(back_populates="co_links")
     co: Mapped[CourseOutcome] = relationship()
 

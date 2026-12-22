@@ -113,7 +113,7 @@ def get_readiness(offering_id: int, db: Session = Depends(get_db), user: User = 
 def run_summary(r: CalculationRun) -> dict:
     return {"id": r.id, "offering_id": r.offering_id, "created_at": r.created_at.isoformat() if r.created_at else None,
             "created_by": r.created_by.full_name if r.created_by else None, "config_id": r.config_id,
-            "config_label": r.config_label, "config_status": r.config_status, "is_demo": r.is_demo,
+            "config_label": r.config_label, "config_status": r.config_status, "is_provisional": r.is_provisional,
             "engine_version": r.engine_version, "input_fingerprint": r.input_fingerprint,
             "course": r.results.get("course"), "warnings": r.results.get("warnings", []),
             "co_summary": [{k: c[k] for k in ("code", "attainment_percent", "target_percent", "target_met")} for c in r.results.get("cos", [])]}
@@ -171,7 +171,7 @@ def verify(run_id: int, db: Session = Depends(get_db), user: User = Depends(get_
 # ------------------------------------------------------------------ reports
 def report_out(rep: GeneratedReport, preview=False) -> dict:
     d = {"id": rep.id, "offering_id": rep.offering_id, "run_id": rep.run_id, "filename": rep.filename,
-         "size_bytes": rep.size_bytes, "sha256": rep.sha256, "is_demo": rep.is_demo,
+         "size_bytes": rep.size_bytes, "sha256": rep.sha256, "is_provisional": rep.is_provisional,
          "created_at": rep.created_at.isoformat() if rep.created_at else None,
          "created_by": rep.created_by.full_name if rep.created_by else None}
     if preview:
@@ -189,7 +189,7 @@ def create_report(run_id: int, db: Session = Depends(get_db), user: User = Depen
         get_offering_for_edit(off.id, db, user)
     rep = generate_report(db, r, user)
     audit(db, user, "report.generated", "report", rep.id, offering_id=off.id, run_id=r.id, filename=rep.filename,
-          sha256=rep.sha256, is_demo=rep.is_demo)
+          sha256=rep.sha256, is_provisional=rep.is_provisional)
     db.commit()
     return report_out(rep, preview=True)
 

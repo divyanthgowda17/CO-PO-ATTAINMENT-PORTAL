@@ -1,7 +1,7 @@
 # Decisions, evidence and questions for faculty
 
 This file separates three things: what the supplied source material **shows**, what the portal **implements as
-configurable demo defaults**, and what **must be confirmed** by faculty before any result is treated as official.
+configurable defaults**, and what **must be confirmed** by faculty before any result is treated as official.
 Nothing here is presented as an institutional rule.
 
 ## 1. Evidence: sample workbook `MCA262IA_DevOps_Batch_2024.xlsx`
@@ -36,11 +36,11 @@ The portal computes these values from data instead, so none of these errors can 
 The import system was checked against all of these files locally (header detection, meta rows, summary rows, `AB`,
 multi-CO mapping, long CES headers). The files contain real student data and are **not** committed.
 
-## 3. Implemented as configurable demo defaults
+## 3. Implemented as configurable defaults
 
-The configuration “Sample workbook method (demo)” reproduces section 1 (a unit test reproduces a row of the sample):
+The built-in default rules reproduce section 1 (a unit test reproduces a row of the sample):
 
-| Rule | Demo default | Alternatives available |
+| Rule | Default | Alternatives available |
 |---|---|---|
 | Weights | CIE 60 / SEE 30 / CES 10 | any split summing to 100; per course type override |
 | Student threshold | 50, per-CO override (CO4 = 35 in the sample) | any 0–100 |
@@ -56,11 +56,18 @@ The configuration “Sample workbook method (demo)” reproduces section 1 (a un
 | Cohort exclusions | NSAR, NSSR, withdrawn | any subset |
 | Denominator | all eligible students (incomplete = not attained) | students with complete data only |
 | Target basis | baseline achievable matrix | adjusted matrix |
-| PO method | Σ(level × CO attainment %) ÷ Σ level, **labelled demonstration** | disabled; CO level instead of % (needs attainment levels) |
+| PO method | Σ(level × CO attainment %) ÷ Σ level, **marked provisional** | disabled; CO level instead of % (needs attainment levels) |
 
 Every run stores the configuration snapshot, the full input snapshot and its SHA-256 fingerprint; “Verify
-reproducibility” re-runs the engine on the stored snapshot. Results are labelled demonstration unless the configuration
+reproducibility” re-runs the engine on the stored snapshot. Results are marked provisional unless the configuration
 is **approved** (and PO results additionally need “PO method approved”).
+
+### Rules loaded for the department
+
+"RVCE MCA CO attainment method" differs from the defaults in two places, because all six supplied workbooks do: a blank
+mark and a missing survey answer both count as 0. It also uses best-of groups (best 2 of 3 tests or quizzes), scaled
+assessments, fixed CO shares of a mark and declared CO maxima, which are set per assessment and per CO. A CO's CIE is
+capped at 100 %. Evidence and differences: [VALIDATION_REPORT.md](VALIDATION_REPORT.md).
 
 ## 4. Must be confirmed with faculty
 

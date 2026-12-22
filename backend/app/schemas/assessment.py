@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.services.engine.params import CalculationParams
 
@@ -20,6 +20,7 @@ class CoIn(BaseModel):
     student_threshold: float | None = Field(None, ge=0, le=100)
     target_fraction: float | None = Field(None, ge=0, le=1)
     adjusted_target_fraction: float | None = Field(None, ge=0, le=1)
+    cie_max_marks: float | None = Field(None, gt=0, le=1000)
 
 
 class CoUpdate(BaseModel):
@@ -29,6 +30,7 @@ class CoUpdate(BaseModel):
     student_threshold: float | None = Field(None, ge=0, le=100)
     target_fraction: float | None = Field(None, ge=0, le=1)
     adjusted_target_fraction: float | None = Field(None, ge=0, le=1)
+    cie_max_marks: float | None = Field(None, gt=0, le=1000)
 
 
 class CoOut(ORM, CoIn):
@@ -67,6 +69,17 @@ class QuestionIn(BaseModel):
     label: str = Field(min_length=1, max_length=20)
     max_marks: float = Field(gt=0, le=1000)
     co_ids: list[int] = Field(default_factory=list)
+    # Optional fixed division of the marks, parallel to co_ids (fractions of the question).
+    co_shares: list[float] | None = None
+
+    @model_validator(mode="after")
+    def _shares(self):
+        if self.co_shares is not None:
+            if len(self.co_shares) != len(self.co_ids):
+                raise ValueError("Give one share per mapped CO")
+            if any(s <= 0 or s > 1 for s in self.co_shares) or sum(self.co_shares) > 1.0001:
+                raise ValueError("CO shares must be between 0 and 1 and add up to at most 1")
+        return self
 
 
 class AssessmentIn(BaseModel):
@@ -77,6 +90,9 @@ class AssessmentIn(BaseModel):
     assessment_date: date | None = None
     include_in_attainment: bool = True
     order: int = 0
+    scale_factor: float = Field(1, gt=0, le=10)
+    best_of_group: str | None = Field(None, max_length=50)
+    best_of_count: int | None = Field(None, ge=1, le=20)
 
 
 class AssessmentUpdate(BaseModel):
@@ -86,6 +102,9 @@ class AssessmentUpdate(BaseModel):
     assessment_date: date | None = None
     include_in_attainment: bool | None = None
     order: int | None = None
+    scale_factor: float | None = Field(None, gt=0, le=10)
+    best_of_group: str | None = Field(None, max_length=50)
+    best_of_count: int | None = Field(None, ge=1, le=20)
 
 
 class QuestionsReplace(BaseModel):
@@ -107,6 +126,7 @@ class QuestionOut(BaseModel):
     order: int
     co_ids: list[int]
     co_codes: list[str]
+    co_shares: list[float] | None = None
 
 
 class AssessmentOut(BaseModel):
@@ -119,6 +139,9 @@ class AssessmentOut(BaseModel):
     assessment_date: date | None
     include_in_attainment: bool
     order: int
+    scale_factor: float
+    best_of_group: str | None
+    best_of_count: int | None
     status: str
     submitted_at: str | None
     questions: list[QuestionOut]
@@ -176,7 +199,7 @@ class ConfigIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     params: CalculationParams
     notes: str | None = None
-    status: Literal["draft", "demo"] = "draft"
+    status: Literal["draft"] = "draft"
 
 
 class ConfigOut(BaseModel):

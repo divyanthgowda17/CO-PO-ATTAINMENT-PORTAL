@@ -76,9 +76,13 @@ class Semester(TimestampMixin, Base):
 
 class Course(TimestampMixin, Base):
     __tablename__ = "courses"
-    __table_args__ = (CheckConstraint(f"course_type IN {COURSE_TYPES}", name="course_type_valid"),)
+    __table_args__ = (
+        # Paired courses (e.g. Data Science I and II) can carry the same code, so title is part of the key.
+        UniqueConstraint("code", "title"),
+        CheckConstraint(f"course_type IN {COURSE_TYPES}", name="course_type_valid"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
-    code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
+    code: Mapped[str] = mapped_column(String(30), index=True)
     title: Mapped[str] = mapped_column(String(200))
     course_type: Mapped[str] = mapped_column(String(20))
     credits: Mapped[float | None] = mapped_column(Float)
@@ -184,6 +188,8 @@ class CourseOutcome(TimestampMixin, Base):
     target_fraction: Mapped[float | None] = mapped_column(Float)
     # Adjusted achievable matrix (optional, needs approval per institution)
     adjusted_target_fraction: Mapped[float | None] = mapped_column(Float)
+    # Declared CIE maximum for this CO. Null = add up the papers.
+    cie_max_marks: Mapped[float | None] = mapped_column(Float)
     offering: Mapped[CourseOffering] = relationship(back_populates="outcomes")
     po_mappings: Mapped[list["CoPoMapping"]] = relationship(back_populates="co", cascade="all, delete-orphan")
 

@@ -31,7 +31,6 @@ services:
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       INSTITUTION_NAME: ${INSTITUTION_NAME:-RV College of Engineering®}
-      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
     expose:
       - "8000"
 
@@ -39,7 +38,8 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_SHOW_DEMO_LOGINS: ${SEED_DEMO_DATA:-true}
+        VITE_INSTITUTION: ${VITE_INSTITUTION:-RV College of Engineering}
+        VITE_DEPARTMENT: ${VITE_DEPARTMENT:-Department of MCA}
     restart: unless-stopped
     depends_on:
       backend:

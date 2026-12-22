@@ -32,7 +32,7 @@ export function mockApi(routes: Record<string, unknown>) {
 }
 
 export const offering: Offering = {
-  id: 7, course_id: 1, course_code: "DEMO261", course_title: "DevOps (demo)", course_type: "theory", department_id: 1, department_code: "MCA",
+  id: 7, course_id: 1, course_code: "TST261", course_title: "Test Course", course_type: "theory", department_id: 1, department_code: "MCA",
   program_id: 1, semester_id: 1, semester_label: "III Semester", semester_number: 3, academic_year_id: 1, academic_year: "2024-25", section: "A",
   batch_label: "2024 Batch", status: "active", see_mode: "co_wise", calculation_config_id: null, notes: null, faculty: [], student_count: 2, co_count: 2, can_edit: true,
 };

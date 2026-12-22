@@ -1,5 +1,5 @@
 """Dashboard metrics and charts, computed from the database (latest calculation run per offering)."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -57,29 +57,34 @@ def dashboard(academic_year_id: int | None = None, semester_id: int | None = Non
     comp_acc = {"cie": [], "see": [], "ces": []}
     po_acc: dict[str, list[float]] = defaultdict(list)
     buckets = [0] * 10
-    any_demo = False
+    any_provisional = False
+    labels = {o.id: f"{o.course.code}{'' if o.section == 'ALL' else '-' + o.section} ({o.semester.academic_year.label})" for o in offerings}
+    repeated = {x for x, n in Counter(labels.values()).items() if n > 1}
     for o in offerings:
+        term = f"{o.semester.academic_year.label}, {o.semester.label}" + (f", {o.batch_label}" if o.batch_label else "") \
+            + ("" if o.section == "ALL" else f", Section {o.section}")
+        base = {"offering_id": o.id, "code": o.course.code, "term": term, "title": o.course.title}
         rd = readiness(db, o)
         if not rd["complete"]:
             incomplete.append({"offering_id": o.id, "course_code": o.course.code, "course_title": o.course.title,
                                "section": o.section, "percent": rd["percent"],
                                "issues": [c["label"] + (f" ({c['detail']})" if c["detail"] else "") for c in rd["checks"] if not c["ok"]]})
         run = latest.get(o.id)
-        label = f"{o.course.code}-{o.section} ({o.semester.academic_year.label})"
+        label = labels[o.id] + (f" {o.course.title}" if labels[o.id] in repeated else "")
         if not run:
-            course_rows.append({"offering_id": o.id, "label": label, "title": o.course.title, "average": None,
-                                "cos_met": None, "cos_total": o.outcomes and len(o.outcomes), "run_id": None, "is_demo": None})
+            course_rows.append({**base, "label": label, "average": None,
+                                "cos_met": None, "cos_total": o.outcomes and len(o.outcomes), "run_id": None, "is_provisional": None})
             continue
-        any_demo = any_demo or run.is_demo
+        any_provisional = any_provisional or run.is_provisional
         res = run.results
         avg = res["course"]["average_attainment_percent"]
-        course_rows.append({"offering_id": o.id, "label": label, "title": o.course.title, "average": avg,
+        course_rows.append({**base, "label": label, "average": avg,
                             "cos_met": res["course"]["cos_met"], "cos_total": res["course"]["cos_total"],
-                            "run_id": run.id, "is_demo": run.is_demo})
+                            "run_id": run.id, "is_provisional": run.is_provisional})
         if avg is not None:
             sem_acc[f"{o.semester.academic_year.label} Sem {o.semester.number}"].append(avg)
         for c in res["cos"]:
-            co_chart.append({"offering": label, "co": c["code"], "attainment": c["attainment_percent"],
+            co_chart.append({"offering_id": o.id, "offering": label, "co": c["code"], "attainment": c["attainment_percent"],
                              "target": c["target_percent"], "met": c["target_met"]})
             for k in comp_acc:
                 v = c["component_averages"].get(k)
@@ -98,9 +103,10 @@ def dashboard(academic_year_id: int | None = None, semester_id: int | None = Non
     for rep in db.scalars(select(GeneratedReport).where(GeneratedReport.offering_id.in_(ids or [0]))
                           .order_by(GeneratedReport.id.desc()).limit(8)):
         off = next(o for o in offerings if o.id == rep.offering_id)
-        recent_reports.append({"id": rep.id, "filename": rep.filename, "course_code": off.course.code,
+        recent_reports.append({"id": rep.id, "offering_id": off.id, "filename": rep.filename, "course_code": off.course.code,
+                               "course_title": off.course.title,
                                "created_at": rep.created_at.isoformat() if rep.created_at else None,
-                               "created_by": rep.created_by.full_name if rep.created_by else None, "is_demo": rep.is_demo})
+                               "created_by": rep.created_by.full_name if rep.created_by else None, "is_provisional": rep.is_provisional})
     return {
         "stats": {
             "courses": len(offerings), "students": students, "my_courses": mine,
@@ -108,7 +114,7 @@ def dashboard(academic_year_id: int | None = None, semester_id: int | None = Non
             "incomplete_courses": len(incomplete), "calculated_courses": len(latest),
             "average_co_attainment": round(sum(valid) / len(valid), 2) if valid else None,
         },
-        "is_demo": any_demo,
+        "is_provisional": any_provisional,
         "courses": course_rows,
         "incomplete": incomplete,
         "co_chart": co_chart,
@@ -162,4 +168,4 @@ def filter_options(db: Session = Depends(get_db), user: User = Depends(get_curre
             "departments": [{"id": k, "label": v} for k, v in depts.items()],
             "faculty": [{"id": k, "label": v} for k, v in sorted(fac.items(), key=lambda x: x[1])],
             "course_types": sorted({o.course.course_type for o in offerings}),
-            "offerings": [{"id": o.id, "label": f"{o.course.code} {o.course.title} ({o.section})"} for o in offerings]}
+            "offerings": [{"id": o.id, "label": f"{o.course.code} {o.course.title} ({o.semester.academic_year.label}{'' if o.section == 'ALL' else ', ' + o.section})"} for o in offerings]}

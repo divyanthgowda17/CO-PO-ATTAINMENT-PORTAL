@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 
 from app.services.engine.params import CalculationParams
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 COMPONENTS = ("cie", "see", "ces")
 
 
@@ -27,6 +27,8 @@ class CoInput:
     student_threshold: float | None = None
     target_fraction: float | None = None
     adjusted_target_fraction: float | None = None
+    # Declared CIE maximum for this CO. None = derive it from the papers.
+    cie_max_marks: float | None = None
 
 
 @dataclass
@@ -43,6 +45,13 @@ class QuestionInput:
     label: str
     max_marks: float
     co_ids: list[int]
+    # Fixed division of the marks between COs, {co_id: fraction}. None = multi_co_policy decides.
+    co_shares: dict[int, float] | None = None
+
+    def share(self, co_id: int, policy: str) -> float:
+        if self.co_shares:
+            return self.co_shares.get(co_id, 0.0)
+        return 1.0 if policy == "full_to_each" else 1.0 / len(self.co_ids)
 
 
 @dataclass
@@ -55,6 +64,9 @@ class AssessmentInput:
     status: str = "submitted"
     attendance: dict[int, str] = field(default_factory=dict)  # student_id -> present/absent/exempt
     marks: dict[tuple[int, int], float | None] = field(default_factory=dict)  # (question_id, student_id)
+    scale: float = 1.0               # marks and maxima are multiplied by this ("50 reduced to 25")
+    group: str | None = None         # assessments sharing a group compete for the best `best_of` places
+    best_of: int | None = None
 
 
 @dataclass
@@ -91,14 +103,33 @@ def serialize_input(inp: CalculationInput) -> dict:
     def tk(d):
         return {f"{k[0]}:{k[1]}": (asdict(v) if hasattr(v, "__dataclass_fields__") else v) for k, v in d.items()}
 
+    # Optional settings are written only when used, so snapshots (and fingerprints) of runs made
+    # before they existed stay identical.
+    def ser_question(q: QuestionInput):
+        d = {"id": q.id, "label": q.label, "max_marks": q.max_marks, "co_ids": q.co_ids}
+        if q.co_shares:
+            d["co_shares"] = {str(k): v for k, v in q.co_shares.items()}
+        return d
+
     def ser_assessment(a: AssessmentInput):
-        return {"id": a.id, "name": a.name, "include": a.include, "status": a.status,
-                "questions": [asdict(q) for q in a.questions],
-                "attendance": {str(k): v for k, v in a.attendance.items()}, "marks": tk(a.marks)}
+        d = {"id": a.id, "name": a.name, "include": a.include, "status": a.status,
+             "questions": [ser_question(q) for q in a.questions],
+             "attendance": {str(k): v for k, v in a.attendance.items()}, "marks": tk(a.marks)}
+        if a.scale != 1.0:
+            d["scale"] = a.scale
+        if a.group:
+            d["group"], d["best_of"] = a.group, a.best_of
+        return d
+
+    def ser_co(c: CoInput):
+        d = asdict(c)
+        if d["cie_max_marks"] is None:
+            del d["cie_max_marks"]
+        return d
 
     return {
         "course_type": inp.course_type,
-        "cos": [asdict(c) for c in inp.cos],
+        "cos": [ser_co(c) for c in inp.cos],
         "students": [asdict(s) for s in inp.students],
         "cie": [ser_assessment(a) for a in inp.cie],
         "see_mode": inp.see_mode,
@@ -115,11 +146,18 @@ def deserialize_input(d: dict) -> CalculationInput:
     def kt(m, conv=lambda v: v):
         return {tuple(int(x) for x in k.split(":")): conv(v) for k, v in m.items()}
 
+    def des_question(q):
+        q = dict(q)
+        if q.get("co_shares"):
+            q["co_shares"] = {int(k): v for k, v in q["co_shares"].items()}
+        return QuestionInput(**q)
+
     def des_assessment(a):
         return AssessmentInput(
             id=a["id"], name=a["name"], include=a["include"], status=a["status"],
-            questions=[QuestionInput(**q) for q in a["questions"]],
-            attendance={int(k): v for k, v in a["attendance"].items()}, marks=kt(a["marks"]))
+            questions=[des_question(q) for q in a["questions"]],
+            attendance={int(k): v for k, v in a["attendance"].items()}, marks=kt(a["marks"]),
+            scale=a.get("scale", 1.0), group=a.get("group"), best_of=a.get("best_of"))
 
     ces = d.get("ces")
     return CalculationInput(
@@ -144,28 +182,62 @@ def deserialize_input(d: dict) -> CalculationInput:
 VALUE, MISSING, EXCLUDED = "value", "missing", "excluded"
 
 
+def pick_best(assessments: list[AssessmentInput], student_id: int) -> set[int]:
+    """Ids of the assessments that count for this student once best-of groups are resolved.
+
+    Within a group the student's highest totals count. Not sitting a test ranks below any
+    mark, an exempt test does not compete, and equal totals keep the earlier test.
+    """
+    chosen = {a.id for a in assessments if not a.group or not a.best_of}
+    groups: dict[str, list[AssessmentInput]] = {}
+    for a in assessments:
+        if a.group and a.best_of and a.attendance.get(student_id) != "exempt":
+            groups.setdefault(a.group, []).append(a)
+    for members in groups.values():
+        def total(a: AssessmentInput) -> float:
+            got = [a.marks.get((q.id, student_id)) for q in a.questions]
+            if a.attendance.get(student_id) == "absent" or all(m is None for m in got):
+                return -1.0
+            return sum(m or 0 for m in got) * a.scale
+        ranked = sorted(members, key=total, reverse=True)  # stable: ties keep paper order
+        chosen.update(a.id for a in ranked[:members[0].best_of])
+    return chosen
+
+
 def _assessment_co_scores(assessments: list[AssessmentInput], cos: list[CoInput], students: list[StudentInput],
                           p: CalculationParams, component: str):
-    """Returns (per_student[(sid, co_id)] -> (state, value, detail), course_max[co_id], issues)."""
+    """Returns (per_student[(sid, co_id)] -> (state, value, detail), course_max[co_id], counted[sid], warnings)."""
     cie = p.cie
     usable = [a for a in assessments if a.include and (a.status == "submitted" or cie.include_draft_assessments)]
-    course_max = {c.id: 0.0 for c in cos}
     per_assessment_max: dict[int, dict[int, float]] = {}
+    group_sizes: dict[str, int] = {}
     for a in usable:
         amax = {c.id: 0.0 for c in cos}
         for q in a.questions:
-            if not q.co_ids:
-                continue
-            share = 1.0 if cie.multi_co_policy == "full_to_each" else 1.0 / len(q.co_ids)
             for co_id in q.co_ids:
                 if co_id in amax:
-                    amax[co_id] += q.max_marks * share
+                    amax[co_id] += q.max_marks * q.share(co_id, cie.multi_co_policy) * a.scale
         per_assessment_max[a.id] = amax
-        for k, v in amax.items():
-            course_max[k] += v
+        if a.group and a.best_of:
+            group_sizes[a.group] = group_sizes.get(a.group, 0) + 1
+    # The course maximum of a best-of group is its average paper times the number that count.
+    course_max = {c.id: 0.0 for c in cos}
+    for a in usable:
+        f = min(1.0, a.best_of / group_sizes[a.group]) if a.group and a.best_of else 1.0
+        for k, v in per_assessment_max[a.id].items():
+            course_max[k] += v * f
+    declared = {c.id: c.cie_max_marks for c in cos
+                if component == "cie" and c.cie_max_marks and course_max[c.id] > 0 and cie.aggregation == "pooled_marks"}
+    course_max.update(declared)
 
     out = {}
+    counted: dict[int, list[int]] = {}
+    warnings: list[str] = []
+    capped = {c.id: 0 for c in cos}
     for s in students:
+        chosen = pick_best(usable, s.id) if group_sizes else {a.id for a in usable}
+        if group_sizes:
+            counted[s.id] = [a.id for a in usable if a.id in chosen]
         for c in cos:
             if course_max[c.id] == 0:
                 continue  # component unavailable for this CO (handled by caller)
@@ -173,25 +245,23 @@ def _assessment_co_scores(assessments: list[AssessmentInput], cos: list[CoInput]
             pcts: list[float] = []
             missing: list[str] = []
             used: list[str] = []
+            left_out = False
             for a in usable:
                 amax = per_assessment_max[a.id][c.id]
-                if amax == 0:
+                if amax == 0 or a.id not in chosen:
                     continue
                 att = a.attendance.get(s.id, "present")
-                if att == "exempt":
+                if att == "exempt" or (att == "absent" and cie.absent_policy == "exclude_assessment"):
+                    left_out = True
                     continue
+                num_a = 0.0
                 if att == "absent":
-                    if cie.absent_policy == "exclude_assessment":
-                        continue
-                    num_a = 0.0
                     used.append(f"{a.name}: absent (counted as 0/{amax:g})")
                 else:
-                    num_a = 0.0
                     blank = []
                     for q in a.questions:
                         if c.id not in q.co_ids:
                             continue
-                        share = 1.0 if cie.multi_co_policy == "full_to_each" else 1.0 / len(q.co_ids)
                         m = a.marks.get((q.id, s.id))
                         if m is None:
                             if cie.missing_mark_policy == "count_as_zero":
@@ -199,7 +269,7 @@ def _assessment_co_scores(assessments: list[AssessmentInput], cos: list[CoInput]
                             else:
                                 blank.append(q.label)
                                 continue
-                        num_a += m * share
+                        num_a += m * q.share(c.id, cie.multi_co_policy) * a.scale
                     if blank:
                         missing.append(f"{a.name} Q{', Q'.join(blank)}")
                         continue
@@ -213,9 +283,23 @@ def _assessment_co_scores(assessments: list[AssessmentInput], cos: list[CoInput]
             elif den == 0:
                 out[key] = (EXCLUDED, None, f"No applicable {component.upper()} assessment (exempt/absent)")
             else:
+                if c.id in declared and not left_out:
+                    den = declared[c.id]
                 val = num / den * 100 if cie.aggregation == "pooled_marks" else sum(pcts) / len(pcts)
+                if val > 100 + 1e-9 and cie.cap_at_100:
+                    capped[c.id] += 1
+                    val = 100.0
                 out[key] = (VALUE, val, "; ".join(used))
-    return out, course_max
+    for c in cos:
+        if capped[c.id]:
+            warnings.append(f"{c.code}: {capped[c.id]} student(s) scored above the CO's {component.upper()} maximum; counted as 100%.")
+    ids = {s.id for s in students}
+    for a in usable:
+        qmax = {q.id: q.max_marks for q in a.questions}
+        over = sum(1 for (qid, sid), m in a.marks.items() if m is not None and sid in ids and m > qmax.get(qid, m) + 1e-9)
+        if over:
+            warnings.append(f"{a.name}: {over} mark(s) are higher than the question's maximum. Check the entries.")
+    return out, course_max, counted, warnings
 
 
 def _see_co_wise(inp: CalculationInput, p: CalculationParams):
@@ -297,12 +381,13 @@ def calculate(inp: CalculationInput, p: CalculationParams) -> dict:
     cohort = [s for s in inp.students if s.eligibility not in excluded]
     excluded_students = [s for s in inp.students if s.eligibility in excluded]
 
-    cie_vals, cie_max = _assessment_co_scores(inp.cie, inp.cos, cohort, p, "cie")
+    cie_vals, cie_max, cie_counted, cie_warnings = _assessment_co_scores(inp.cie, inp.cos, cohort, p, "cie")
     if inp.see_mode == "question_wise":
-        see_vals, see_max = _assessment_co_scores(inp.see_assessments, inp.cos, cohort, p, "see")
+        see_vals, see_max, _, see_warnings = _assessment_co_scores(inp.see_assessments, inp.cos, cohort, p, "see")
         see_avail = {k: v > 0 for k, v in see_max.items()}
     else:
         see_vals, see_avail = _see_co_wise(inp, p)
+        see_warnings = []
     ces_vals, ces_avail = _ces(inp, p)
     comp_vals = {"cie": cie_vals, "see": see_vals, "ces": ces_vals}
     availability = {c.id: {"cie": cie_max[c.id] > 0, "see": see_avail[c.id], "ces": ces_avail[c.id]} for c in inp.cos}
@@ -313,6 +398,8 @@ def calculate(inp: CalculationInput, p: CalculationParams) -> dict:
     for a in inp.cie:
         if a.include and any(not q.co_ids for q in a.questions):
             warnings.append(f"{a.name}: some questions have no CO mapping and were ignored.")
+
+    warnings += cie_warnings + see_warnings
 
     co_meta = {}
     for c in inp.cos:
@@ -332,6 +419,8 @@ def calculate(inp: CalculationInput, p: CalculationParams) -> dict:
     per_co_scores: dict[int, list[tuple[StudentInput, float | None, bool | None]]] = {c.id: [] for c in inp.cos}
     for s in cohort:
         row = {"student_id": s.id, "usn": s.usn, "name": s.name, "eligibility": s.eligibility, "cos": {}}
+        if s.id in cie_counted:
+            row["cie_counted"] = cie_counted[s.id]
         for c in inp.cos:
             meta = co_meta[c.id]
             comps = {}
@@ -369,6 +458,11 @@ def calculate(inp: CalculationInput, p: CalculationParams) -> dict:
                                   "issues": issues}
             per_co_scores[c.id].append((s, score, attained))
         students_out.append(row)
+
+    best_groups: dict[str, tuple[int, list[str]]] = {}
+    for a in inp.cie:
+        if a.include and a.group and a.best_of:
+            best_groups.setdefault(a.group, (a.best_of, []))[1].append(a.name)
 
     co_summary = []
     for c in inp.cos:
@@ -415,7 +509,10 @@ def calculate(inp: CalculationInput, p: CalculationParams) -> dict:
             explanation.append(f"Attainment {pct:.{r}f}% vs target {target_pct:g}% ({basis}): "
                                + ("target met." if pct >= target_pct - 1e-9 else "target not met."))
         if p.cie.aggregation == "pooled_marks" and cie_max[c.id]:
-            explanation.append(f"CIE % = CO-mapped marks obtained / {cie_max[c.id]:g} (total CO-mapped maximum).")
+            explanation.append(f"CIE % = CO-mapped marks obtained / {cie_max[c.id]:g} "
+                               f"({'declared CO maximum' if c.cie_max_marks else 'total CO-mapped maximum'}).")
+            for g, (n, names) in best_groups.items():
+                explanation.append(f"{g}: the best {n} of {', '.join(names)} count for each student.")
         co_summary.append({
             "co_id": c.id, "code": c.code, "threshold": meta["threshold"], "max_points": meta["max_points"],
             "components_available": availability[c.id], "cie_max_marks": rnd(cie_max[c.id]),

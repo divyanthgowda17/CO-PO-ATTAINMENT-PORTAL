@@ -11,6 +11,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Badge, Button, TextInput, cx } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
+import { DEPARTMENT, INSTITUTION } from "@/lib/brand";
 
 interface NavItem { to: string; label: string; icon: ReactNode; roles?: Role[] }
 const NAV: { section?: string; items: NavItem[] }[] = [
@@ -42,10 +43,10 @@ export function AppLayout() {
   const sidebar = (
     <nav className="flex h-full flex-col" aria-label="Main navigation">
       <div className="flex items-center gap-2 px-4 py-4">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white/10"><BarChart3 className="h-4 w-4 text-white" /></div>
+        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white"><BarChart3 className="h-4 w-4 text-navy-900" aria-hidden /></div>
         <div>
           <p className="text-sm font-semibold leading-tight text-white">CO–PO Attainment</p>
-          <p className="text-[11px] leading-tight text-navy-200">Standardisation portal</p>
+          <p className="mt-0.5 text-xs leading-tight text-navy-200">{DEPARTMENT}</p>
         </div>
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto px-2 py-2">
@@ -54,11 +55,11 @@ export function AppLayout() {
           if (!items.length) return null;
           return (
             <div key={gi}>
-              {group.section && <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-navy-300">{group.section}</p>}
+              {group.section && <p className="px-3 pb-1 text-xs font-medium text-navy-300">{group.section}</p>}
               {items.map((i) => (
                 <NavLink key={i.to} to={i.to} end={i.to === "/"} onClick={() => setOpen(false)}
                   className={({ isActive }) => cx("flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
-                    isActive ? "bg-white/10 font-medium text-white" : "text-navy-100 hover:bg-white/5 hover:text-white")}>
+                    isActive ? "bg-white font-medium text-navy-900" : "text-navy-100 hover:bg-white/5 hover:text-white")}>
                   {i.icon}{i.label}
                 </NavLink>
               ))}
@@ -66,7 +67,6 @@ export function AppLayout() {
           );
         })}
       </div>
-      <div className="border-t border-white/10 p-3 text-[11px] text-navy-300">Synthetic demo data is labelled “demo”. Calculation rules need faculty approval before official use.</div>
     </nav>
   );
 
@@ -83,9 +83,9 @@ export function AppLayout() {
         <button type="button" className="rounded p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setOpen(!open)} aria-label="Toggle navigation">
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
-        <div className="hidden text-sm text-slate-500 lg:block">Outcome-based education · CO &amp; PO attainment</div>
+        <div className="hidden text-sm font-medium text-slate-600 lg:block">{INSTITUTION}</div>
         <div className="flex items-center gap-3">
-          <div className="text-right">
+          <div className="hidden text-right sm:block">
             <p className="text-sm font-medium leading-tight text-slate-800">{user.full_name}</p>
             <p className="text-xs leading-tight text-slate-500">{user.email}</p>
           </div>

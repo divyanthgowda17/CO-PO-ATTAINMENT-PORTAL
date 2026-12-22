@@ -15,7 +15,7 @@ export function UsersPage() {
   const [edit, setEdit] = useState<User | "new" | null>(null);
   return (
     <div>
-      <PageHeader title="Users" subtitle="Administrators, faculty and department coordinators. Passwords are stored as bcrypt hashes only."
+      <PageHeader title="Users" subtitle="Administrators, faculty and department coordinators. You can change a sign-in address or reset a password here."
         actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setEdit("new")}>New user</Button>} />
       <Card>
         {users.loading ? <Spinner /> : (
@@ -49,7 +49,7 @@ function UserDialog({ user, depts, onClose, onSaved }: { user: User | null; dept
     setBusy(true); setErr(null);
     const dep = f.department_id ? Number(f.department_id) : null;
     try {
-      if (user) await api.patch(`/users/${user.id}`, { full_name: f.full_name, role: f.role, department_id: dep, is_active: f.is_active, ...(f.password ? { password: f.password } : {}) });
+      if (user) await api.patch(`/users/${user.id}`, { ...(f.email !== user.email ? { email: f.email } : {}), full_name: f.full_name, role: f.role, department_id: dep, is_active: f.is_active, ...(f.password ? { password: f.password } : {}) });
       else await api.post("/users", { email: f.email, full_name: f.full_name, role: f.role, department_id: dep, password: f.password });
       toast.success(user ? "User updated" : "User created"); onSaved(); onClose();
     } catch (e) { setErr(apiError(e)); } finally { setBusy(false); }
@@ -59,7 +59,7 @@ function UserDialog({ user, depts, onClose, onSaved }: { user: User | null; dept
       <Button loading={busy} disabled={!!pwErr || !!deptErr || f.full_name.length < 2 || (!user && (!f.email || !f.password))} onClick={save}>Save</Button></>}>
       {err && <div className="mb-3"><ErrorList message={err.message} errors={err.errors} /></div>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextInput label="Email" type="email" value={f.email} disabled={!!user} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <TextInput label="Email" type="email" value={f.email} hint={user ? "This is the sign-in address" : undefined} onChange={(e) => setF({ ...f, email: e.target.value })} />
         <TextInput label="Full name" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
         <SelectInput label="Role" value={f.role} disabled={self} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
           <option value="faculty">Faculty</option><option value="coordinator">Department coordinator</option><option value="admin">Administrator</option></SelectInput>

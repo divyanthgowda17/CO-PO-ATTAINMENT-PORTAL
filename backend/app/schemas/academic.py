@@ -45,6 +45,7 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
+    email: EmailStr | None = None
     full_name: str | None = Field(None, min_length=2, max_length=200)
     role: Role | None = None
     department_id: int | None = None

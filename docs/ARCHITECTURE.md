@@ -27,7 +27,7 @@ flowchart LR
    incomplete), *excluded* (→ weights renormalised for that student) or *unavailable* (CO not assessed in that component).
 4. Score = Σ weight × % on the CO's scale; attained if ≥ the CO's threshold. Cohort attainment uses the configured
    denominator; target from the configured basis; explanation lines are generated per CO.
-5. The PO engine combines CO attainment with the articulation matrix (method configurable; demo-labelled until approved).
+5. The PO engine combines CO attainment with the articulation matrix (method configurable; provisional until approved).
 6. A `CalculationRun` stores config snapshot, input snapshot, SHA-256 fingerprint, engine version and results.
    `POST /runs/{id}/verify` re-executes the snapshot and compares.
 7. Reports are generated **from the run's input snapshot**, never from live data, so a report always matches its run.

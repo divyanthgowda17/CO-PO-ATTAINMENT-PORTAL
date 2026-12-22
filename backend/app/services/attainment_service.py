@@ -25,14 +25,19 @@ def _assessment_inputs(db: Session, assessments: list[Assessment]) -> list[Asses
                db.scalars(select(AssessmentAttendance).where(AssessmentAttendance.assessment_id == a.id))}
         out.append(AssessmentInput(
             id=a.id, name=a.name, include=a.include_in_attainment, status=a.status, attendance=att, marks=marks,
-            questions=[QuestionInput(id=q.id, label=q.label, max_marks=q.max_marks, co_ids=[l.co_id for l in q.co_links])
+            scale=a.scale_factor, group=a.best_of_group if a.best_of_count else None,
+            best_of=a.best_of_count if a.best_of_group else None,
+            questions=[QuestionInput(id=q.id, label=q.label, max_marks=q.max_marks, co_ids=[l.co_id for l in q.co_links],
+                                     co_shares={l.co_id: l.share for l in q.co_links}
+                                     if q.co_links and all(l.share is not None for l in q.co_links) else None)
                        for q in a.questions]))
     return out
 
 
 def build_input(db: Session, off: CourseOffering) -> CalculationInput:
     cos = [CoInput(id=c.id, code=c.code, student_threshold=c.student_threshold, target_fraction=c.target_fraction,
-                   adjusted_target_fraction=c.adjusted_target_fraction) for c in off.outcomes]
+                   adjusted_target_fraction=c.adjusted_target_fraction,
+                   cie_max_marks=c.cie_max_marks) for c in off.outcomes]
     students = [StudentInput(id=s.id, usn=s.usn, name=s.full_name, eligibility=e.eligibility) for s, e in
                 db.execute(select(Student, Enrolment).join(Enrolment, Enrolment.student_id == Student.id)
                            .where(Enrolment.offering_id == off.id).order_by(Student.usn)).all()]
@@ -64,7 +69,7 @@ def po_inputs(db: Session, off: CourseOffering):
 
 
 def config_label(cfg: CalculationConfig | None) -> str:
-    return f"{cfg.name} v{cfg.version}" if cfg else "Built-in sample-workbook defaults"
+    return f"{cfg.name} v{cfg.version}" if cfg else "Built-in default rules"
 
 
 def run_calculation(db: Session, off: CourseOffering, user: User, cfg: CalculationConfig | None = None) -> CalculationRun:
@@ -75,14 +80,14 @@ def run_calculation(db: Session, off: CourseOffering, user: User, cfg: Calculati
     inp = build_input(db, off)
     results = calculate(inp, params)
     pos, maps = po_inputs(db, off)
-    status = cfg.status if cfg else "demo"
+    status = cfg.status if cfg else "draft"
     results["po"] = calculate_po(results["cos"], pos, maps, params, config_approved=status == "approved")
     results["po_snapshot"] = {"pos": [vars(p) for p in pos], "mappings": [vars(m) for m in maps]}
     run = CalculationRun(
         offering_id=off.id, config_id=cfg.id if cfg else None, config_label=config_label(cfg), config_status=status,
         config_snapshot=params.model_dump(mode="json"), input_snapshot=serialize_input(inp),
         input_fingerprint=inp.fingerprint(), engine_version=ENGINE_VERSION, results=results,
-        is_demo=status != "approved", created_by_id=user.id)
+        is_provisional=status != "approved", created_by_id=user.id)
     db.add(run)
     db.flush()
     return run

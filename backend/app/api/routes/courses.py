@@ -45,7 +45,7 @@ def create_course(body: CourseIn, db: Session = Depends(get_db), admin: User = D
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, f"Course code {c.code} already exists")
+        raise HTTPException(409, f"{c.code} {c.title} already exists")
     audit(db, admin, "course.created", "course", c.id, code=c.code, course_type=c.course_type)
     db.commit()
     return c
@@ -64,7 +64,7 @@ def update_course(course_id: int, body: CourseIn, db: Session = Depends(get_db),
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, "Course code already exists")
+        raise HTTPException(409, "Another course has the same code and title")
     return c
 
 
@@ -312,9 +312,10 @@ def get_matrix(offering_id: int, db: Session = Depends(get_db), user: User = Dep
     maps = db.scalars(select(CoPoMapping).where(CoPoMapping.co_id.in_([c.id for c in cos]))).all() if cos else []
     warnings = []
     mapped = {m.co_id for m in maps}
-    for c in cos:
-        if c.id not in mapped:
-            warnings.append(f"{c.code} is not mapped to any PO")
+    if cos and pos and not mapped:
+        warnings.append("No CO–PO levels entered yet. PO attainment is calculated once they are filled in and saved.")
+    else:
+        warnings += [f"{c.code} is not mapped to any PO" for c in cos if c.id not in mapped]
     if not pos:
         warnings.append("The program has no program outcomes defined yet")
     return {
@@ -326,7 +327,7 @@ def get_matrix(offering_id: int, db: Session = Depends(get_db), user: User = Dep
 
 
 def cfg_label(cfg):
-    return f"{cfg.name} v{cfg.version} ({cfg.status})" if cfg else "Built-in sample defaults (demo)"
+    return f"{cfg.name} v{cfg.version} ({cfg.status})" if cfg else "Built-in default rules"
 
 
 @router.put("/offerings/{offering_id}/matrix")

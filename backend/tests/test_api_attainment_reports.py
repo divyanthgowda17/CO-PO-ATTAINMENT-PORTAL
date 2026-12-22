@@ -22,13 +22,13 @@ def test_end_to_end_calculation_report_and_audit(client, world):
     run = client.post(f"/api/offerings/{off.id}/calculate", headers=h)
     assert run.status_code == 200, run.text
     run = run.json()
-    assert run["is_demo"] is True and run["config_status"] == "demo"
+    assert run["is_provisional"] is True and run["config_status"] == "draft"
     res = run["results"]
     assert [c["code"] for c in res["cos"]] == ["CO1", "CO2", "CO3", "CO4"]
     # The student without a CES response is incomplete (default policy) and counted in the denominator.
     co1 = res["cos"][0]
     assert co1["incomplete"] == 1 and co1["denominator"] == 6
-    assert co1["explanation"] and res["po"]["is_demo"]
+    assert co1["explanation"] and res["po"]["is_provisional"]
     assert client.post(f"/api/runs/{run['id']}/verify", headers=h).json()["reproducible"] is True
 
     rep = client.post(f"/api/runs/{run['id']}/report", headers=h).json()
@@ -40,7 +40,7 @@ def test_end_to_end_calculation_report_and_audit(client, world):
     assert wb.sheetnames == ["1. Course Details", "2. Student List", "3. CIE", "4. SEE", "5. CES", "6. CO Attainment"]
     cd = wb["1. Course Details"]
     assert cd["A4"].value == "Course Code: TST101" and cd["C8"].value == "Course Outcomes"
-    assert "DEMONSTRATION" in cd["A6"].value
+    assert "PROVISIONAL" in cd["A6"].value
     assert "C8:M8" in {str(m) for m in cd.merged_cells.ranges}
     sl = wb["2. Student List"]
     assert sl["B4"].value == world["students"][0].usn and sl["A1"].font.name == "Cambria"
@@ -81,7 +81,7 @@ def test_config_versioning_and_approval(client, world):
     client.post(f"/api/configs/{c2['id']}/approve", headers=ha)
     client.patch(f"/api/offerings/{off.id}", json={"calculation_config_id": c2["id"]}, headers=ha)
     run2 = client.post(f"/api/offerings/{off.id}/calculate", headers=hf).json()
-    assert run2["is_demo"] is False and run2["results"]["po"]["is_demo"] is False
+    assert run2["is_provisional"] is False and run2["results"]["po"]["is_provisional"] is False
     # first run still reproduces with its own stored config
     assert client.post(f"/api/runs/{run['id']}/verify", headers=hf).json()["reproducible"] is True
     acts = [a.action for a in world["db"].scalars(select(AuditLog).where(AuditLog.action.like("config.%")))]
@@ -96,7 +96,7 @@ def test_dashboard_reflects_database(client, world):
     client.post(f"/api/offerings/{world['offering'].id}/calculate", headers=h["faculty"])
     d = client.get("/api/dashboard", headers=h["coord"]).json()
     assert d["stats"]["courses"] == 2 and d["stats"]["students"] == 6
-    assert d["stats"]["calculated_courses"] == 1 and d["is_demo"] is True
+    assert d["stats"]["calculated_courses"] == 1 and d["is_provisional"] is True
     assert len(d["co_chart"]) == 4 and d["po_chart"]
     assert d["courses"][0]["label"] == "TST101-A (2024-25)"  # unique across years
     assert any(i["course_code"] == "TSTE01" for i in d["incomplete"])

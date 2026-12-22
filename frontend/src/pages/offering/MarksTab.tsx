@@ -152,7 +152,7 @@ function MarksGrid({ assessmentId, canEdit, offeringId, onChanged }: { assessmen
           <thead className="sticky top-0 z-10">
             <tr>
               <th className="th sticky left-0 z-20">USN</th><th className="th">Name</th><th className="th">Attendance</th>
-              {qs.map((q) => <th key={q.id} className="th text-center normal-case">Q{q.label}<div className="text-[10px] font-normal normal-case text-slate-500">/{q.max_marks} · {q.co_codes.join(",")}</div></th>)}
+              {qs.map((q) => <th key={q.id} className="th text-center normal-case">{/^\d/.test(q.label) ? `Q${q.label}` : q.label}<div className="text-[10px] font-normal normal-case text-slate-500">/{q.max_marks} · {q.co_codes.join(",")}</div></th>)}
               <th className="th text-right">Total /{a.max_marks}</th>
             </tr>
           </thead>

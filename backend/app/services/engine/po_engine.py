@@ -7,7 +7,7 @@ configurable architecture with one method, 'weighted_average':
 
 where level_ij is the CO-PO articulation level and value_i is either the CO
 attainment percentage or the CO attainment level (configurable). Results are
-labelled DEMONSTRATION unless the configuration is approved AND the PO method has
+labelled provisional unless the configuration is approved AND the PO method has
 been explicitly approved by an administrator.
 """
 from dataclasses import dataclass
@@ -32,9 +32,9 @@ class MappingInput:
 def calculate_po(co_summary: list[dict], pos: list[PoInput], mappings: list[MappingInput],
                  p: CalculationParams, config_approved: bool) -> dict:
     r = p.rounding_decimals
-    is_demo = not (config_approved and p.po.method_approved)
-    out = {"method": p.po.method, "co_value": p.po.co_value, "is_demo": is_demo,
-           "label": "DEMONSTRATION - PO method not approved" if is_demo else "Approved method",
+    is_provisional = not (config_approved and p.po.method_approved)
+    out = {"method": p.po.method, "co_value": p.po.co_value, "is_provisional": is_provisional,
+           "label": "Provisional - PO method not approved" if is_provisional else "Approved method",
            "pos": [], "warnings": []}
     if p.po.method == "none":
         out["warnings"].append("PO calculation is disabled in this configuration.")

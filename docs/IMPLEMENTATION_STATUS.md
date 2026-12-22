@@ -13,12 +13,12 @@ Status of the project acceptance criteria, as verified on 2026-11-29.
 | 7 | Faculty upload and validate SEE | Done | SEE tab + import; total-only rejection; fraction/percent detection |
 | 8 | Faculty upload and configure CES | Done | CES tab; elective/roster checks |
 | 9 | CO attainment calculated | Done | Engine tests incl. sample-workbook row reproduction; E2E |
-| 10 | PO attainment with configured method | Done (method is demonstration) | `test_po_*`; labelled until approved |
+| 10 | PO attainment with configured method | Done (method awaits approval) | `test_po_*`; provisional until approved |
 | 11 | Dashboard shows real database data | Done | `test_dashboard_reflects_database` |
 | 12 | Six-sheet workbook generated and downloaded | Done | Report tests; LibreOffice recalculation of every formula matched the engine (1104 + 88 cells, 0 mismatches) |
 | 13 | Invalid data detected and explained | Done | Import, marks, matrix, config validation tests |
 | 14 | Important operations audited | Done | Audit assertions in report test |
-| 15 | Backend and frontend tests pass | Done | 42 backend, 16 frontend |
+| 15 | Backend and frontend tests pass | Done | 54 backend, 16 frontend |
 | 16 | Starts with the documented process | Done | `docker compose up --build` verified; local dev verified |
 | 17 | Two independent workstreams | Partly | Separate branches `feat/backend-development` and `feat/frontend-development` exist; the code was written with AI assistance in one session, so authorship must be represented honestly (see below) |
 
@@ -26,7 +26,7 @@ Status of the project acceptance criteria, as verified on 2026-11-29.
 
 - Backend: `pytest` (SQLite) and migrations on PostgreSQL 16 (`alembic upgrade head`, `alembic check` — no drift).
 - Frontend: `tsc`, Vitest, production build.
-- Docker: full stack built and started; migrations, seed, SPA routing, API proxy and report download verified.
+- Docker: full stack built and started; migrations, SPA routing, API proxy and report download verified.
 - End-to-end in Chrome (headless) against the Docker stack: admin created a course and offering, assigned faculty and
   enrolled students; faculty added a CO, configured a paper, pasted marks, marked an absentee, saved, submitted,
   imported SEE (with a rejected unknown USN), calculated, verified reproducibility, previewed and downloaded the report;
@@ -41,7 +41,7 @@ Status of the project acceptance criteria, as verified on 2026-11-29.
   side by side and adjust `excel_report.py`.
 - No password-reset-by-email (admins reset passwords); no SSO.
 - Department coordinators cannot edit; they review. Programme-level PO aggregation across courses is shown on the
-  dashboard as a simple average of course PO values (demo).
+  dashboard as a simple average of course PO values.
 - Large-scale performance (thousands of students per offering) was not load-tested.
 - The two-developer contribution history: this code was produced in one AI-assisted session and committed with
   co-author attribution. Each developer should review, understand and present the part they own, open the pull

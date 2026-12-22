@@ -41,6 +41,9 @@ class CieParams(BaseModel):
     missing_mark_policy: Literal["incomplete", "count_as_zero"] = "incomplete"
     # Only submitted (finalised) assessments are used unless this is True.
     include_draft_assessments: bool = False
+    # Marks above a declared CO maximum (possible with best-of tests whose papers weight the COs
+    # differently, or a mis-entered mark) never count for more than 100% of the CO.
+    cap_at_100: bool = True
 
 
 class SeeParams(BaseModel):

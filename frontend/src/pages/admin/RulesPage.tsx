@@ -9,18 +9,18 @@ import { Modal, useConfirm } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useApi } from "@/lib/useApi";
 
-const STATUS_TONE = { draft: "gray", demo: "amber", approved: "green", archived: "gray" } as const;
+const STATUS_TONE = { draft: "amber", approved: "green", archived: "gray" } as const;
 
 /** Human-readable option descriptions, so every rule is explicit for the faculty approving it. */
 const OPTIONS: Record<string, Record<string, string>> = {
-  aggregation: { pooled_marks: "Pooled marks: CO-mapped marks over all assessments ÷ their total maximum (sample workbook)", mean_of_assessment_percent: "Mean of each assessment's CO percentage" },
+  aggregation: { pooled_marks: "Pooled marks: CO-mapped marks over all assessments ÷ their total maximum (department workbooks)", mean_of_assessment_percent: "Mean of each assessment's CO percentage" },
   multi_co_policy: { full_to_each: "Full marks count toward every mapped CO", split_equally: "Marks and maximum are split equally across mapped COs" },
-  absent_policy: { count_as_zero: "Counted as 0 (fixed CO maxima, as in the sample workbook)", exclude_assessment: "Assessment excluded for that student" },
+  absent_policy: { count_as_zero: "Counted as 0 (as in the department workbooks)", exclude_assessment: "Assessment excluded for that student" },
   missing_mark_policy: { incomplete: "Student reported incomplete (no guessing)", count_as_zero: "Counted as 0" },
   see_absent: { count_as_zero: "Counted as 0", incomplete: "Student reported incomplete" },
-  normalization: { divide_by_max: "Response ÷ scale maximum (sample: response/3×10)", min_max: "(Response − min) ÷ (max − min)" },
+  normalization: { divide_by_max: "Response ÷ scale maximum (for example response ÷ 3 × 10)", min_max: "(Response − min) ÷ (max − min)" },
   non_respondent_policy: { incomplete: "Student reported incomplete", renormalize: "Use remaining components, weights rescaled", count_as_zero: "CES counted as 0" },
-  unavailable_component_policy: { no_renormalize: "Keep weights; CO maximum is reduced (sample: CO4 = SEE 30 + CES 10, threshold 35)", renormalize: "Rescale available weights to 100" },
+  unavailable_component_policy: { no_renormalize: "Keep weights; CO maximum is reduced (for example SEE 30 + CES 10 = 40)", renormalize: "Rescale available weights to 100" },
   denominator_policy: { eligible_enrolled: "All eligible students; incomplete count as not attained", complete_only: "Only students with complete data" },
   target_basis: { baseline: "Course Achievable Matrix target", adjusted: "Adjusted target (falls back to baseline when unset)" },
   po_method: { weighted_average: "Σ(level × CO value) ÷ Σ level", none: "PO attainment disabled" },
@@ -50,7 +50,7 @@ export function ParamsView({ p }: { p: CalcParams }) {
       <Row label="Denominator">{OPTIONS.denominator_policy[p.denominator_policy]}</Row>
       <Row label="Target basis">{OPTIONS.target_basis[p.target_basis]}</Row>
       <Row label="Attainment levels">{p.attainment_levels.length ? p.attainment_levels.map((l) => `L${l.level} ≥ ${l.min_percent}%`).join(" · ") : "Not defined"}</Row>
-      <Row label="PO method">{OPTIONS.po_method[p.po.method]} · CO value: {OPTIONS.co_value[p.po.co_value]} · levels {p.po.allowed_levels.join("/")} · {p.po.method_approved ? <Badge tone="green">method approved</Badge> : <Badge tone="amber">method not approved (demo)</Badge>}</Row>
+      <Row label="PO method">{OPTIONS.po_method[p.po.method]} · CO value: {OPTIONS.co_value[p.po.co_value]} · levels {p.po.allowed_levels.join("/")} · {p.po.method_approved ? <Badge tone="green">method approved</Badge> : <Badge tone="amber">method not approved</Badge>}</Row>
     </dl>
   );
 }
@@ -73,9 +73,11 @@ export function RulesPage() {
     <div>
       <PageHeader title="Calculation rules" subtitle="Versioned institutional rules used by the attainment engine. A configuration used by any calculation is frozen; changes create a new version so past runs stay reproducible."
         actions={isAdmin && <Button icon={<CopyPlus className="h-4 w-4" />} onClick={() => setEditor({ base: null, mode: "new" })}>New configuration</Button>} />
-      <Alert tone="warning" className="mb-4" title="Institutional approval required">
-        The built-in values reproduce the sample workbook (CIE 60 / SEE 30 / CES 10, threshold 50). They are demonstration defaults, not declared institutional rules. Only configurations with status “approved” produce results that are not labelled as demonstration output.
-      </Alert>
+      {!configs.loading && !list.some((c) => c.status === "approved") && (
+        <Alert tone="warning" className="mb-4" title="No approved rules yet">
+          Results stay marked “Provisional” until an administrator approves a configuration.
+        </Alert>
+      )}
       {configs.loading ? <Spinner /> : (
         <div className="grid gap-4 lg:grid-cols-3">
           <Card title="Configurations" padded={false}>
@@ -88,7 +90,7 @@ export function RulesPage() {
                   </button>
                 </li>
               ))}
-              {!list.length && <li className="p-4 text-sm text-slate-500">No configurations yet: calculations use the built-in sample-workbook defaults (demo).</li>}
+              {!list.length && <li className="p-4 text-sm text-slate-500">No configurations yet: calculations use the built-in default rules.</li>}
             </ul>
           </Card>
           <div className="lg:col-span-2">
@@ -101,7 +103,7 @@ export function RulesPage() {
                   {!cur.is_default && cur.status !== "archived" && <Button size="sm" variant="secondary" icon={<Star className="h-3.5 w-3.5" />} onClick={() => action(`/configs/${cur.id}/default`, "Default configuration set")}>Make default</Button>}
                   {cur.status !== "approved" && cur.status !== "archived" && <Button size="sm" variant="success" icon={<CheckCircle2 className="h-3.5 w-3.5" />} onClick={() => confirm.ask({
                     title: `Approve ${cur.name} v${cur.version}?`, confirmLabel: "Approve",
-                    message: "Approve only after the institution/faculty has confirmed every rule shown. Results calculated with an approved configuration are no longer labelled as demonstration output. PO results additionally require the PO method to be marked approved inside the configuration.",
+                    message: "Approve only after the institution/faculty has confirmed every rule shown. Results calculated with an approved configuration are no longer marked provisional. PO results additionally require the PO method to be marked approved inside the configuration.",
                     onConfirm: () => action(`/configs/${cur.id}/approve`, "Configuration approved") })}>Approve</Button>}
                   {!cur.is_default && cur.status !== "archived" && <Button size="sm" variant="ghost" icon={<Archive className="h-3.5 w-3.5" />} onClick={() => confirm.ask({ title: "Archive configuration?", tone: "danger", confirmLabel: "Archive",
                     message: "Archived configurations cannot be used for new calculations. Existing runs keep their stored snapshot.", onConfirm: () => action(`/configs/${cur.id}/archive`, "Configuration archived") })}>Archive</Button>}
@@ -109,7 +111,7 @@ export function RulesPage() {
                 {cur.notes && <p className="mb-3 rounded-md bg-slate-50 p-3 text-sm text-slate-600">{cur.notes}</p>}
                 <ParamsView p={cur.params} />
               </Card>
-            ) : defaults.data && <Card title="Built-in defaults (sample workbook, demo)"><ParamsView p={defaults.data.params} /></Card>}
+            ) : defaults.data && <Card title="Built-in default rules"><ParamsView p={defaults.data.params} /></Card>}
           </div>
         </div>
       )}
@@ -128,7 +130,7 @@ function ConfigEditor({ base, mode, defaults, onClose, onSaved }: { base: CalcCo
   const toast = useToast();
   const [name, setName] = useState(mode === "new" ? "" : base!.name);
   const [notes, setNotes] = useState(base?.notes ?? "");
-  const [status, setStatus] = useState<"draft" | "demo">(base?.status === "demo" ? "demo" : "draft");
+  const status = "draft";
   const [p, setP] = useState<CalcParams>(structuredClone(base?.params ?? defaults));
   const [levels, setLevels] = useState(p.attainment_levels.map((l) => `${l.level}:${l.min_percent}`).join(", "));
   const [err, setErr] = useState<ApiErrorInfo | null>(null);
@@ -154,8 +156,6 @@ function ConfigEditor({ base, mode, defaults, onClose, onSaved }: { base: CalcCo
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput label="Name" value={name} disabled={mode !== "new"} onChange={(e) => setName(e.target.value)} />
-          <SelectInput label="Status" value={status} onChange={(e) => setStatus(e.target.value as "draft" | "demo")} hint="Approval is a separate, audited action.">
-            <option value="draft">Draft</option><option value="demo">Demo</option></SelectInput>
         </div>
         <fieldset className="rounded-md border border-slate-200 p-3">
           <legend className="px-1 text-xs font-semibold uppercase text-slate-500">Component weights (must total 100)</legend>

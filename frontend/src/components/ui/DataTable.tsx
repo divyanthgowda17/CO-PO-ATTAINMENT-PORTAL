@@ -81,7 +81,7 @@ export function DataTable<T>({ rows, columns, rowKey, searchable = true, searchP
                   <th key={c.key} scope="col" className={cx("th", c.align === "right" && "text-right", c.align === "center" && "text-center", c.className)}
                     aria-sort={active ? (sort!.dir === "asc" ? "ascending" : "descending") : undefined}>
                     {c.sortable !== false ? (
-                      <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-slate-900"
+                      <button type="button" className="inline-flex items-center gap-1 hover:text-slate-900"
                         onClick={() => setSort(active && sort!.dir === "asc" ? { key: c.key, dir: "desc" } : { key: c.key, dir: "asc" })}>
                         {c.header}
                         {active && (sort!.dir === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}

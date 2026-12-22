@@ -25,7 +25,7 @@ def sample_row_input():
     """One de-identified row from the sample workbook's formulas: CIE CO1 28/58, CO2 33/42, CO3 10/20;
     SEE 0.80/0.87/0.78/0.63; CES response 3 on a 1-3 scale for all four items; CO4 has no CIE questions."""
     cos = [CoInput(1, "CO1", 50, 0.5), CoInput(2, "CO2", 50, 0.5), CoInput(3, "CO3", 50, 0.5), CoInput(4, "CO4", 35, 0.35)]
-    st = [StudentInput(1, "DEMO24MC001", "Demo Student")]
+    st = [StudentInput(1, "1TS24MC001", "Test Student")]
     qs = [QuestionInput(10, "co1", 58, [1]), QuestionInput(11, "co2", 42, [2]), QuestionInput(12, "co3", 20, [3])]
     cie = [AssessmentInput(1, "All CIE (pooled)", qs, marks={(10, 1): 28, (11, 1): 33, (12, 1): 10})]
     see = {(1, 1): SeeCoEntry(80), (1, 2): SeeCoEntry(87), (1, 3): SeeCoEntry(78), (1, 4): SeeCoEntry(63)}
@@ -213,7 +213,7 @@ def test_po_weighted_average_and_warnings():
     out = calculate_po(co_summary, pos, maps, CalculationParams(), config_approved=False)
     po1 = out["pos"][0]
     assert po1["value"] == pytest.approx((3 * 80 + 1 * 50) / 4)
-    assert out["is_demo"] is True and "DEMONSTRATION" in out["label"]
+    assert out["is_provisional"] is True and "Provisional" in out["label"]
     assert out["pos"][1]["status"] == "no_data"
     assert out["pos"][2]["status"] == "not_mapped"
     assert any("not an allowed level" in w for w in out["warnings"])
@@ -223,8 +223,8 @@ def test_po_weighted_average_and_warnings():
 def test_po_approval_and_level_mode():
     co = [{"co_id": 1, "code": "CO1", "attainment_percent": 80.0, "attainment_level": 3}]
     p = P(po={"method_approved": True})
-    assert calculate_po(co, [PoInput(1, "PO1", "a")], [MappingInput(1, 1, 2)], p, config_approved=True)["is_demo"] is False
-    assert calculate_po(co, [PoInput(1, "PO1", "a")], [MappingInput(1, 1, 2)], p, config_approved=False)["is_demo"] is True
+    assert calculate_po(co, [PoInput(1, "PO1", "a")], [MappingInput(1, 1, 2)], p, config_approved=True)["is_provisional"] is False
+    assert calculate_po(co, [PoInput(1, "PO1", "a")], [MappingInput(1, 1, 2)], p, config_approved=False)["is_provisional"] is True
     lvl = calculate_po(co, [PoInput(1, "PO1", "a")], [MappingInput(1, 1, 2)], P(po={"co_value": "attainment_level"}), False)
     assert lvl["pos"] == [] and "no attainment levels" in lvl["warnings"][0]
     off = calculate_po(co, [PoInput(1, "PO1", "a")], [], P(po={"method": "none"}), False)

@@ -66,9 +66,11 @@ def assessment_out(db: Session, a: Assessment) -> AssessmentOut:
     return AssessmentOut(
         id=a.id, offering_id=a.offering_id, name=a.name, component=a.component, assessment_type=a.assessment_type,
         max_marks=a.max_marks, assessment_date=a.assessment_date, include_in_attainment=a.include_in_attainment,
-        order=a.order, status=a.status, submitted_at=a.submitted_at.isoformat() if a.submitted_at else None,
+        order=a.order, scale_factor=a.scale_factor,
+        best_of_group=a.best_of_group, best_of_count=a.best_of_count, status=a.status, submitted_at=a.submitted_at.isoformat() if a.submitted_at else None,
         questions=[QuestionOut(id=q.id, label=q.label, max_marks=q.max_marks, order=q.order,
-                               co_ids=[l.co_id for l in q.co_links], co_codes=[l.co.code for l in q.co_links])
+                               co_ids=[l.co_id for l in q.co_links], co_codes=[l.co.code for l in q.co_links],
+                               co_shares=[l.share for l in q.co_links] if q.co_links and all(l.share is not None for l in q.co_links) else None)
                    for q in a.questions],
         question_total=sum(q.max_marks for q in a.questions), validation=structure_issues(a), progress=progress(db, a))
 
@@ -115,6 +117,8 @@ def update_assessment(assessment_id: int, body: AssessmentUpdate, db: Session = 
     a = get_assessment_for_edit(assessment_id, db, user)
     _require_draft(a)
     data = body.model_dump(exclude_unset=True)
+    if data.get("scale_factor", 1) is None:
+        data["scale_factor"] = 1
     for k, v in data.items():
         setattr(a, k, v)
     audit(db, user, "assessment.updated", "assessment", a.id, offering_id=a.offering_id, changes={k: str(v) for k, v in data.items()})
@@ -145,7 +149,7 @@ def replace_questions(assessment_id: int, body: QuestionsReplace, db: Session = 
     if bad:
         raise HTTPException(422, f"CO ids {bad} do not belong to this offering")
     by_label = {q.label.strip().lower(): q for q in a.questions}
-    keep = set()
+    keep, reduced = set(), set()
     removed_with_marks = []
     for i, qin in enumerate(body.questions):
         key = qin.label.strip().lower()
@@ -154,9 +158,16 @@ def replace_questions(assessment_id: int, body: QuestionsReplace, db: Session = 
             q = AssessmentQuestion(assessment=a, label=qin.label.strip(), max_marks=qin.max_marks, order=i)
             db.add(q)
         else:
+            if qin.max_marks < q.max_marks:
+                reduced.add(key)
             q.max_marks, q.order, q.label = qin.max_marks, i, qin.label.strip()
         keep.add(key)
-        q.co_links = [QuestionCoMapping(co_id=cid) for cid in dict.fromkeys(qin.co_ids)]
+        shares = dict(zip(qin.co_ids, qin.co_shares)) if qin.co_shares else {}
+        # Keep existing links: replacing them would insert the new row before the old one is deleted.
+        links = {l.co_id: l for l in q.co_links}
+        q.co_links = [links.get(cid) or QuestionCoMapping(co_id=cid) for cid in dict.fromkeys(qin.co_ids)]
+        for link in q.co_links:
+            link.share = shares.get(link.co_id)
     db.flush()
     for key, q in by_label.items():
         if key not in keep:
@@ -165,7 +176,7 @@ def replace_questions(assessment_id: int, body: QuestionsReplace, db: Session = 
             a.questions.remove(q)
             db.delete(q)
     # Marks above a reduced maximum are not silently clipped: reject.
-    for q in a.questions:
+    for q in (x for x in a.questions if x.label.strip().lower() in reduced):
         over = db.scalar(select(StudentMark.id).where(StudentMark.question_id == q.id, StudentMark.marks > q.max_marks).limit(1))
         if over:
             db.rollback()

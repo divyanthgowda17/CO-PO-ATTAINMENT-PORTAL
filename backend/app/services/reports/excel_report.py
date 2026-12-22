@@ -25,6 +25,9 @@ from openpyxl import Workbook
 from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as L
+from openpyxl.worksheet.properties import PageSetupProperties
+
+from app.services.reports.charts import attained_vs_target, score_bands, stacked_components
 
 SHEETS = ["1. Course Details", "2. Student List", "3. CIE", "4. SEE", "5. CES", "6. CO Attainment"]
 
@@ -42,9 +45,18 @@ HAIR = Side(style="hair")
 BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 HAIRBOX = Border(left=HAIR, right=HAIR, top=HAIR, bottom=HAIR)
 GREY = PatternFill("solid", fgColor="C0C0C0")
+OVER = PatternFill("solid", fgColor="F8CBAD")
 YELLOW = PatternFill("solid", fgColor="FFFF00")
 CENTER = Alignment(horizontal="center")
 CENTER_V = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+
+RULE_TEXT = {
+    "pooled_marks": "All marks mapped to a CO, divided by the CO's maximum",
+    "mean_of_assessment_percent": "Mean of each assessment's CO percentage",
+    "eligible_enrolled": "All eligible students", "complete_only": "Eligible students with complete data",
+    "baseline": "Course achievable matrix", "adjusted": "Adjusted achievable matrix",
+}
 
 
 @dataclass
@@ -69,7 +81,7 @@ class ReportData:
     config_label: str
     config_status: str
     fingerprint: str
-    is_demo: bool
+    is_provisional: bool
     pos: list[dict] = field(default_factory=list)       # id, code, title
     mappings: list[dict] = field(default_factory=list)  # co_id, po_id, level
 
@@ -111,7 +123,8 @@ class Writer:
             row = []
             for c in range(1, min(mc, max_cols) + 1):
                 v = self.values.get((r, c))
-                row.append(round(v, 2) if isinstance(v, float) else v)
+                row.append(round(v, 2) if isinstance(v, float) else
+                           v.strftime("%d-%m-%Y %H:%M") if isinstance(v, datetime) else v)
             rows.append(row)
         merged = [str(m) for m in self.ws.merged_cells.ranges]
         return {"rows": rows, "merged": merged, "total_rows": mr, "total_cols": mc,
@@ -133,9 +146,9 @@ def course_details(w: Writer, d: ReportData):
     w.put(4, 1, f"Course Code: {d.course_code}", font=ARIAL)
     w.put(4, 12, f"Course: {d.course_title}", font=ARIAL)
     w.put(5, 1, f"Faculty Incharge: {', '.join(d.faculty) or '-'}", font=ARIAL)
-    if d.is_demo:
-        w.put(6, 1, "DEMONSTRATION OUTPUT - calculated with rules that are not institutionally approved "
-                    f"({d.config_label}, status: {d.config_status}). Not an official attainment record.", font=RED_B)
+    if d.is_provisional:
+        w.put(6, 1, "PROVISIONAL - calculated with rules that have not been approved "
+                    f"({d.config_label}, status: {d.config_status}). Not a final attainment record.", font=RED_B)
 
     w.put(8, 3, "Course Outcomes", font=TNR_B, border=BOX)
     w.merge(8, 3, 8, 13)
@@ -200,9 +213,9 @@ def course_details(w: Writer, d: ReportData):
         ("Calculation run", f"#{d.run_id}, engine {res['engine_version']}"),
         ("Input fingerprint (SHA-256)", d.fingerprint),
         ("Weights", f"CIE {w_['cie']:g}% / SEE {w_['see']:g}% / CES {w_['ces']:g}%"),
-        ("CIE aggregation", p["cie"]["aggregation"]),
-        ("Denominator policy", p["denominator_policy"]),
-        ("Target basis", p["target_basis"]),
+        ("CIE aggregation", RULE_TEXT.get(p["cie"]["aggregation"], p["cie"]["aggregation"])),
+        ("Percentage is out of", RULE_TEXT.get(p["denominator_policy"], p["denominator_policy"])),
+        ("Target used", RULE_TEXT.get(p["target_basis"], p["target_basis"])),
         ("Generated (UTC)", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")),
     ):
         r += 1
@@ -225,14 +238,49 @@ def course_details(w: Writer, d: ReportData):
             for j, p_ in enumerate(d.pos):
                 w.put(r, 4 + j, lv.get((co["id"], p_["id"]), "-"), font=ARIAL, border=BOX, align=CENTER)
         r += 1
-        label = "PO Attainment" + (" (DEMONSTRATION - method not approved)" if po.get("is_demo", True) else "")
-        w.put(r, 3, label, font=RED_B if po.get("is_demo", True) else ARIAL_B, border=BOX)
+        label = "PO Attainment" + ("*" if po.get("is_provisional", True) else "")
+        w.put(r, 3, label, font=RED_B if po.get("is_provisional", True) else ARIAL_B, border=BOX)
         vals = {x["code"]: x["value"] for x in po.get("pos", [])}
         for j, p_ in enumerate(d.pos):
             w.put(r, 4 + j, vals.get(p_["code"]), font=ARIAL_B, border=BOX, align=CENTER, fmt="0.00")
+        if d.mappings and po.get("is_provisional"):
+            r += 1
+            w.put(r, 3, "* Provisional: the PO calculation method has not been approved.", font=ARIAL)
+        if not d.mappings:
+            r += 1
+            w.put(r, 3, "CO-PO levels have not been entered for this course, so PO attainment is not calculated.", font=ARIAL)
 
-    ws.column_dimensions["C"].width = 14
-    ws.column_dimensions["D"].width = 14
+    # Graphs sit beside the outcomes; their data is a small table to the right of them.
+    dc = 27  # column AA
+    w.put(7, dc, "Graph data", font=ARIAL_B)
+    for j, t in enumerate(("Course outcome", "Attained", "Target")):
+        w.put(8, dc + j, t, font=ARIAL_B, border=BOX, align=CENTER)
+    for i, co in enumerate(d.cos):
+        sm = summary.get(co["code"], {})
+        rr, src = 9 + i, first + i
+        adjusted = str(sm.get("target_basis", "")) == "adjusted"
+        tp = sm.get("target_percent")
+        w.put(rr, dc, co["code"], font=ARIAL, border=BOX, align=CENTER)
+        w.put(rr, dc + 1, w.values.get((src, 13)), formula=f"=M{src}", font=ARIAL, border=BOX, align=CENTER, fmt="0%")
+        w.put(rr, dc + 2, None if tp is None else tp / 100, formula=None if tp is None else f"={'L' if adjusted else 'H'}{src}",
+              font=ARIAL, border=BOX, align=CENTER, fmt="0%")
+    ws.add_chart(attained_vs_target(ws, "CO attainment against target", 8, len(d.cos), dc, dc + 1, dc + 2), "P8")
+    done = [(x["code"], x["value"]) for x in po.get("pos", []) if x.get("value") is not None]
+    if done:
+        top_po = 9 + len(d.cos) + 2
+        for j, t in enumerate(("Programme outcome", "PO attainment")):
+            w.put(top_po, dc + j, t, font=ARIAL_B, border=BOX, align=CENTER)
+        for i, (code, v) in enumerate(done, 1):
+            w.put(top_po + i, dc, code, font=ARIAL, border=BOX, align=CENTER)
+            w.put(top_po + i, dc + 1, v / 100 if po.get("co_value") == "attainment_percent" else v, font=ARIAL, border=BOX,
+                  align=CENTER, fmt="0%" if po.get("co_value") == "attainment_percent" else "0.00")
+        if po.get("co_value") == "attainment_percent":
+            ws.add_chart(attained_vs_target(ws, "PO attainment", top_po, len(done), dc, dc + 1), "P27")
+    ws.column_dimensions[L(dc)].width = 20
+    ws.column_dimensions[L(dc + 1)].width = 15
+
+    for c_, width in (("C", 16), ("D", 14), ("G", 16), ("H", 22), ("K", 16), ("L", 22), ("M", 22)):
+        ws.column_dimensions[c_].width = width
 
 
 # =========================================================================== sheet 2
@@ -256,6 +304,12 @@ def cie_sheet(w: Writer, d: ReportData):
     ws = w.ws
     p = d.params["cie"]
     split = p["multi_co_policy"] == "split_equally"
+
+    def share_of(q, co_id):
+        if q.get("co_shares"):
+            return q["co_shares"].get(co_id, 0.0)
+        return 1 / len(q["co_ids"]) if split else 1.0
+
     cos = d.cos
     co_by_id = {c["id"]: c for c in cos}
     w.put(4, 3, "Question", font=TNR_B, fill=GREY, border=BOX, align=CENTER)
@@ -274,12 +328,17 @@ def cie_sheet(w: Writer, d: ReportData):
         w.put(r, 3, s["name"], font=TNR, border=HAIRBOX)
 
     col = 4
-    co_subtotal_cells: dict[int, list[tuple[int, float]]] = {c["id"]: [] for c in cos}  # co -> [(column, max)]
+    # co -> [(column, max, assessment)]; subtotals show the marks as awarded, scaling is applied in CO ATTAINMENT
+    co_subtotal_cells: dict[int, list[tuple[int, float, dict]]] = {c["id"]: [] for c in cos}
     used = [a for a in d.cie if a["include"]]
     for a in used:
         qs = a["questions"]
         start = col
-        w.put(1, start, a["name"].upper() + ("" if a["status"] == "submitted" else " (DRAFT - not used)"),
+        rule = [f"best {a['best_of']} of {a['group']}"] if a.get("group") else []
+        if a.get("scale", 1) != 1:
+            rule.append(f"x {a['scale']:.4g}")
+        w.put(1, start, a["name"].upper() + (f" ({', '.join(rule)})" if rule else "")
+              + ("" if a["status"] == "submitted" else " (DRAFT - not used)"),
               font=ARIAL_B, align=CENTER)
         w.merge(1, start, 2, start + len(qs) + 1)
         qcol = {}
@@ -304,13 +363,13 @@ def cie_sheet(w: Writer, d: ReportData):
             terms, mx = [], 0.0
             for q in qs:
                 if c["id"] in q["co_ids"]:
-                    share = 1 / len(q["co_ids"]) if split else 1.0
+                    share = share_of(q, c["id"])
                     terms.append((qcol[q["id"]], share))
                     mx += q["max_marks"] * share
             w.put(4, col, c["code"], font=ARIAL_B, border=BOX, align=CENTER)
-            w.put(6, col, mx, formula="=" + "+".join(f"{L(cc)}6" + ("" if sh == 1 else f"*{sh:.6g}") for cc, sh in terms),
+            w.put(6, col, mx, formula="=" + "+".join(f"{L(cc)}6" + ("" if sh == 1 else f"*{sh:.10g}") for cc, sh in terms),
                   font=ARIAL_B, fill=GREY, border=BOX, align=CENTER, fmt="0.##")
-            co_subtotal_cells[c["id"]].append((col, mx))
+            co_subtotal_cells[c["id"]].append((col, mx, a))
             col += 1
         col += 1
         for s in students:
@@ -325,15 +384,17 @@ def cie_sheet(w: Writer, d: ReportData):
             total = 0.0
             for q in qs:
                 m = a["marks"].get((q["id"], s["id"]))
-                w.put(r, qcol[q["id"]], m, font=ARIAL, border=BOX, align=CENTER)
+                above = m is not None and m > q["max_marks"] + 1e-9
+                w.put(r, qcol[q["id"]], m, font=ARIAL, border=BOX, align=CENTER, fill=OVER if above else None,
+                      comment=f"Higher than the question maximum of {q['max_marks']:g}. Please check." if above else None)
                 total += m or 0
             w.put(r, total_col, total, formula=f"=SUM({L(start)}{r}:{L(total_col - 1)}{r})", font=ARIAL, border=BOX, align=CENTER)
             for c in a_cos:
-                terms = [(qcol[q["id"]], (1 / len(q["co_ids"]) if split else 1.0), a["marks"].get((q["id"], s["id"])))
+                terms = [(qcol[q["id"]], share_of(q, c["id"]), a["marks"].get((q["id"], s["id"])))
                          for q in qs if c["id"] in q["co_ids"]]
                 val = sum((m or 0) * sh for _, sh, m in terms)
                 w.put(r, co_col[c["id"]], val,
-                      formula="=" + "+".join(f"{L(cc)}{r}" + ("" if sh == 1 else f"*{sh:.6g}") for cc, sh, _ in terms),
+                      formula="=" + "+".join(f"{L(cc)}{r}" + ("" if sh == 1 else f"*{sh:.10g}") for cc, sh, _ in terms),
                       font=ARIAL, border=BOX, align=CENTER, fmt="0.##")
 
     # CO ATTAINMENT (obtained marks per CO) and CO PERCENTAGE blocks
@@ -351,24 +412,35 @@ def cie_sheet(w: Writer, d: ReportData):
     engine_rows = {r["student_id"]: r for r in d.results["students"]}
     for j, c in enumerate(cie_cos):
         ac, pc = att_start + j, pct_start + j
-        mx = sum(m for _, m in co_subtotal_cells[c["id"]])
+        cells = co_subtotal_cells[c["id"]]
+        term = lambda cc, row, a: f"{L(cc)}{row}" + ("" if a.get("scale", 1) == 1 else f"*{a['scale']:.10g}")
+        grouped = any(a.get("group") for _, _, a in cells)
+        mx = c.get("cie_max_marks") or next((x["cie_max_marks"] for x in d.results["cos"] if x["code"] == c["code"]), None) or 0
+        summed = sum(m * a.get("scale", 1) for _, m, a in cells)
+        plain = not grouped and abs(summed - mx) < 1e-6
         w.put(5, ac, c["code"], font=ARIAL, border=BOX, fill=PatternFill("solid", fgColor="FFFFFF"))
         w.put(5, pc, c["code"], font=ARIAL, border=BOX)
-        w.put(6, ac, mx, formula="=" + "+".join(f"{L(cc)}6" for cc, _ in co_subtotal_cells[c["id"]]),
-              font=ARIAL_B, border=BOX, align=CENTER, fmt="0.##")
+        w.put(6, ac, mx, formula="=" + "+".join(term(cc, 6, a) for cc, _, a in cells) if plain else None,
+              font=ARIAL_B, border=BOX, align=CENTER, fmt="0.##",
+              comment="Declared CIE maximum for this CO" if c.get("cie_max_marks") else None)
         w.put(6, pc, 100, font=ARIAL_B, border=BOX, align=CENTER)
         for s in students:
             r = row_of[s["id"]]
-            refs = [f"{L(cc)}{r}" for cc, _ in co_subtotal_cells[c["id"]]]
-            obtained = sum((w.values.get((r, cc)) or 0) for cc, _ in co_subtotal_cells[c["id"]])
-            w.put(r, ac, obtained, formula=f"=SUM({','.join(refs)})", font=ARIAL, border=BOX, align=CENTER, fmt="0.##")
+            counted = engine_rows.get(s["id"], {}).get("cie_counted")
+            used_cells = [(cc, a) for cc, _, a in cells if a["status"] == "submitted" and (counted is None or a["id"] in counted)]
+            obtained = sum((w.values.get((r, cc)) or 0) * a.get("scale", 1) for cc, a in used_cells)
+            w.put(r, ac, obtained, formula="=" + ("+".join(term(cc, r, a) for cc, a in used_cells) or "0"),
+                  font=ARIAL, border=BOX, align=CENTER, fmt="0.##")
             er = engine_rows.get(s["id"], {}).get("cos", {}).get(c["code"])
             comp = (er or {}).get("components", {}).get("cie", {})
             pct = comp.get("percent")
-            formula_ok = (p["aggregation"] == "pooled_marks" and comp.get("state") == "value" and mx
-                          and abs((obtained / mx * 100) - (pct or 0)) < 0.01)
+            ratio = obtained / mx * 100 if mx else None
+            capped = ratio is not None and ratio > 100 and pct == 100
+            formula_ok = (p["aggregation"] == "pooled_marks" and comp.get("state") == "value" and ratio is not None
+                          and (capped or abs(ratio - (pct or 0)) < 0.01))
             if formula_ok:
-                w.put(r, pc, pct, formula=f"=({L(ac)}{r}/{L(ac)}$6)*100", font=ARIAL, border=BOX, align=CENTER, fmt="0.00")
+                f = f"({L(ac)}{r}/{L(ac)}$6)*100"
+                w.put(r, pc, pct, formula=f"=MIN(100,{f})" if capped else f"={f}", font=ARIAL, border=BOX, align=CENTER, fmt="0.00")
             else:
                 note = comp.get("detail") or (er or {}).get("issues") or "Not applicable"
                 w.put(r, pc, pct if pct is not None else ("INCOMPLETE" if comp.get("state") == "missing" else "N/A"),
@@ -546,6 +618,10 @@ def co_attainment_sheet(w: Writer, d: ReportData):
         w.put(4, sc, c["code"], font=ARIAL_B, border=BOX, align=CENTER)
         w.put(4, yn, f"TARGET = {summary[c['code']]['threshold']:g}", font=ARIAL_B, border=BOX, align=CENTER)
 
+    for c in yn_col.values():
+        ws.column_dimensions[L(c)].width = 13
+    ws.column_dimensions[L(att_start - 2)].width = 25
+
     first = 6
     rows = res["students"]
     r = first
@@ -590,12 +666,12 @@ def co_attainment_sheet(w: Writer, d: ReportData):
                 w.put(r, yn, "N/A", font=ARIAL, border=BOX, align=CENTER)
             elif simple and parts:
                 w.put(r, sc, score, formula=f"=SUM({','.join(reversed(parts))})", font=ARIAL, border=BOX, align=CENTER, fmt="0.00")
-                w.put(r, yn, "YES" if cr["attained"] else "NO", formula=f'=IF({L(sc)}{r}<{thr:g},"NO","YES")',
+                w.put(r, yn, "YES" if cr["attained"] else "NO", formula=f'=IF(ROUND({L(sc)}{r},6)<{thr:g},"NO","YES")',
                       font=ARIAL, border=BOX, align=CENTER)
             else:
                 w.put(r, sc, score, font=ARIAL, border=BOX, align=CENTER, fmt="0.00",
                       comment="Weights renormalised for this student/CO by the configured policy; engine value shown.")
-                w.put(r, yn, "YES" if cr["attained"] else "NO", formula=f'=IF({L(sc)}{r}<{thr:g},"NO","YES")',
+                w.put(r, yn, "YES" if cr["attained"] else "NO", formula=f'=IF(ROUND({L(sc)}{r},6)<{thr:g},"NO","YES")',
                       font=ARIAL, border=BOX, align=CENTER)
         r += 1
     last = r - 1
@@ -622,6 +698,56 @@ def co_attainment_sheet(w: Writer, d: ReportData):
         tp = s["target_percent"]
         w.put(tgt_r, yn, None if tp is None else tp / 100, font=TNR_12, fill=YELLOW, border=BOX, align=CENTER, fmt="0%")
         w.put(met_r, yn, {True: "YES", False: "NO", None: "-"}[s["target_met"]], font=TNR_12, fill=YELLOW, border=BOX, align=CENTER)
+    if rows:
+        _attainment_graphs(w, d, cos, summary, blocks, score_col, yn_col, first, last, att_r, tgt_r,
+                           att_start + 2 * len(cos) + 2)
+
+
+def _attainment_graphs(w: Writer, d: ReportData, cos, summary, blocks, score_col, yn_col, first, last, att_r, tgt_r, col):
+    """Summary tables to the right of the attainment block, with the graphs drawn from them."""
+    ws, res = w.ws, d.results
+    cell = dict(font=ARIAL, border=BOX, align=CENTER)
+    head = dict(font=ARIAL_B, border=BOX, align=CENTER, fill=GREY)
+    w.put(2, col, "CO SUMMARY", font=ARIAL_B)
+    parts = [(k, lab) for k, lab in (("cie_w", "CIE"), ("see_w", "SEE"), ("ces_w", "CES")) if k in blocks]
+    for j, t in enumerate(["CO", "Attained", "Target"] + [lab for _, lab in parts]):
+        w.put(3, col + j, t, **head)
+    for i, c in enumerate(cos):
+        r, code = 4 + i, c["code"]
+        s, yn = summary[code], L(yn_col[code])
+        pct, tgt = s["attainment_percent"], s["target_percent"]
+        w.put(r, col, code, **cell)
+        w.put(r, col + 1, None if pct is None else pct / 100, formula=f"={yn}{att_r}", fmt="0.0%", **cell)
+        w.put(r, col + 2, None if tgt is None else tgt / 100, formula=None if tgt is None else f"={yn}{tgt_r}", fmt="0%", **cell)
+        for j, (k, _) in enumerate(parts):
+            src = blocks[k].get(code)
+            vals = [w.values.get((x, src)) for x in range(first, last + 1)] if src else []
+            vals = [v for v in vals if isinstance(v, (int, float))]
+            w.put(r, col + 3 + j, sum(vals) / len(vals) if vals else 0,
+                  formula=f"=AVERAGE({L(src)}{first}:{L(src)}{last})" if vals else None, fmt="0.0", **cell)
+    n = len(cos)
+    band_row = 4 + n + 2
+    w.put(band_row - 1, col, "STUDENTS BY CO SCORE", font=ARIAL_B)
+    w.put(band_row, col, "Score", **head)
+    for j, c in enumerate(cos):
+        w.put(band_row, col + 1 + j, c["code"], **head)
+    bands = [("Below 40", 0, 40), ("40-49", 40, 50), ("50-59", 50, 60), ("60-69", 60, 70), ("70-79", 70, 80), ("80-89", 80, 90),
+             ("90-100", 90, 1000)]
+    eps = 5e-7  # a score of exactly 60 may be held as 59.9999999999 in Excel
+    for i, (label, lo, hi) in enumerate(bands, 1):
+        w.put(band_row + i, col, label, **cell)
+        for j, c in enumerate(cos):
+            sc = score_col[c["code"]]
+            n_in = sum(1 for x in range(first, last + 1)
+                       if isinstance(w.values.get((x, sc)), (int, float)) and lo - eps <= w.values[(x, sc)] < hi - eps)
+            rng = f"{L(sc)}{first}:{L(sc)}{last}"
+            w.put(band_row + i, col + 1 + j, n_in, formula=f'=COUNTIFS({rng},">={lo - eps:.7f}",{rng},"<{hi - eps:.7f}")', **cell)
+    ws.column_dimensions[L(col)].width = 12
+    left = L(col + max(4 + len(parts), n + 2))
+    right = L(col + max(4 + len(parts), n + 2) + 10)
+    ws.add_chart(attained_vs_target(ws, "Students attaining each CO against target", 3, n, col, col + 1, col + 2), f"{left}2")
+    ws.add_chart(stacked_components(ws, "Where the CO score comes from", 3, n, col, col + 3, len(parts)), f"{right}2")
+    ws.add_chart(score_bands(ws, "Distribution of student CO scores", band_row, len(bands), col, col + 1, n, width=34.5), f"{left}20")
 
 
 # =========================================================================== entry
@@ -634,12 +760,16 @@ def build_workbook(d: ReportData) -> tuple[bytes, dict]:
         ws.title = name
         w = Writer(ws)
         fn(w, d)
+        ws.page_setup.orientation, ws.page_setup.paperSize = "landscape", ws.PAPERSIZE_A3
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        ws.freeze_panes = {"2. Student List": "A4", "3. CIE": "D7", "4. SEE": "D5", "5. CES": "E2", "6. CO Attainment": "D6"}.get(name)
         preview["sheets"].append({"name": name, **w.preview()})
     wb.calculation.fullCalcOnLoad = True
     wb.properties.title = f"{d.course_code} CO Attainment"
     wb.properties.creator = "CO-PO Attainment Portal"
-    if d.is_demo:
-        wb.properties.description = "DEMONSTRATION OUTPUT - rules not approved"
+    if d.is_provisional:
+        wb.properties.description = "PROVISIONAL - rules not approved"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue(), preview

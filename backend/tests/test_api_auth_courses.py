@@ -111,7 +111,7 @@ def test_cos_and_matrix(client, world):
     assert client.post(f"/api/offerings/{off.id}/cos", json={"code": "CO5", "description": "Dup"}, headers=h).status_code == 409
     assert client.post(f"/api/offerings/{off.id}/cos", json={"code": "CO6", "description": "Bad", "target_fraction": 1.5}, headers=h).status_code == 422
     m = client.get(f"/api/offerings/{off.id}/matrix", headers=h).json()
-    assert m["allowed_levels"] == [1, 2, 3] and any("not mapped" in w for w in m["warnings"])
+    assert m["allowed_levels"] == [1, 2, 3] and any("No CO–PO levels entered" in w for w in m["warnings"])
     co1, po1 = m["cos"][0]["id"], m["pos"][0]["id"]
     bad = client.put(f"/api/offerings/{off.id}/matrix", json={"cells": [{"co_id": co1, "po_id": po1, "level": 4}]}, headers=h)
     assert bad.status_code == 422

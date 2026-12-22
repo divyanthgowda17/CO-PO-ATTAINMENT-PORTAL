@@ -82,22 +82,22 @@ describe("Navigation and guards", () => {
 });
 
 describe("Dashboard", () => {
-  it("renders database figures and the demo warning", async () => {
+  it("renders database figures and the provisional notice", async () => {
     h.api = mockApi({
-      "/filters": { academic_years: [{ id: 1, label: "2024-25" }], semesters: [], departments: [], faculty: [], course_types: ["theory"], offerings: [] },
+      "/filters": { academic_years: [{ id: 1, label: "2024-25" }, { id: 2, label: "2023-24" }], semesters: [], departments: [], faculty: [], course_types: ["theory"], offerings: [] },
       "/dashboard": {
         stats: { courses: 3, students: 66, my_courses: 2, assessments_submitted: 8, assessments_pending: 1, incomplete_courses: 1, calculated_courses: 2, average_co_attainment: 76.04 },
-        is_demo: true, courses: [{ offering_id: 1, label: "DEMO261-A (2024-25)", title: "DevOps", average: 77.8, cos_met: 4, cos_total: 4, run_id: 2, is_demo: true }],
-        incomplete: [{ offering_id: 5, course_code: "DEMO2E1", course_title: "Cloud", section: "A", percent: 40, issues: ["SEE CO-wise data uploaded"] }],
-        co_chart: [{ offering: "DEMO261-A (2024-25)", co: "CO1", attainment: 72.2, target: 50, met: true }], semester_chart: [], component_chart: [],
+        is_provisional: true, courses: [{ offering_id: 1, label: "TST261-A (2024-25)", code: "TST261", term: "2024-25, III Semester", title: "DevOps", average: 77.8, cos_met: 4, cos_total: 4, run_id: 2, is_provisional: true }],
+        incomplete: [{ offering_id: 5, course_code: "TST2E1", course_title: "Cloud", section: "A", percent: 40, issues: ["SEE CO-wise data uploaded"] }],
+        co_chart: [{ offering_id: 1, offering: "TST261-A (2024-25)", co: "CO1", attainment: 72.2, target: 50, met: true }], semester_chart: [], component_chart: [],
         po_chart: [], distribution: [], recent_reports: [],
       },
     });
     renderWithProviders(<DashboardPage />);
     expect(await screen.findByText("76.0%")).toBeInTheDocument();
     expect(screen.getByText("66")).toBeInTheDocument();
-    expect(screen.getByText("Demonstration results")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /DEMO2E1/ })).toHaveAttribute("href", "/courses/5");
+    expect(screen.getByText("Some results are provisional")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /TST2E1/ })).toHaveAttribute("href", "/courses/5");
     await userEvent.setup().selectOptions(screen.getByLabelText("Academic year"), "1");
     await waitFor(() => expect(h.api.get).toHaveBeenCalledWith("/dashboard?academic_year_id=1"));
   });
@@ -105,12 +105,12 @@ describe("Dashboard", () => {
 
 describe("Courses list", () => {
   it("lists offerings and filters by type", async () => {
-    h.api = mockApi({ "/offerings": [offering, { ...offering, id: 8, course_code: "DEMO2E1", course_type: "elective" }] });
+    h.api = mockApi({ "/offerings": [offering, { ...offering, id: 8, course_code: "TST2E1", course_type: "elective" }] });
     const user = userEvent.setup();
     renderWithProviders(<CoursesPage />);
-    expect(await screen.findByText("DEMO2E1")).toBeInTheDocument();
+    expect(await screen.findByText("TST2E1")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Filter by course type"), "elective");
-    expect(screen.queryByText("DEMO261")).not.toBeInTheDocument();
+    expect(screen.queryByText("TST261")).not.toBeInTheDocument();
   });
 });
 
@@ -121,8 +121,8 @@ const assessment = {
   progress: { students: 2, present: 2, absent: 0, exempt: 0, entered_cells: 2, required_cells: 4, percent_complete: 50 },
 };
 const marks = { assessment, rows: [
-  { student_id: 1, usn: "1DM24MC001", name: "Asha", eligibility: "eligible", attendance: "present", remark: null, marks: { "101": 4, "102": 8 }, total: 12, missing: false },
-  { student_id: 2, usn: "1DM24MC002", name: "Ravi", eligibility: "eligible", attendance: "present", remark: null, marks: { "101": null, "102": null }, total: 0, missing: true },
+  { student_id: 1, usn: "1TS24MC001", name: "Asha", eligibility: "eligible", attendance: "present", remark: null, marks: { "101": 4, "102": 8 }, total: 12, missing: false },
+  { student_id: 2, usn: "1TS24MC002", name: "Ravi", eligibility: "eligible", attendance: "present", remark: null, marks: { "101": null, "102": null }, total: 0, missing: true },
 ] };
 
 describe("Marks entry", () => {
@@ -130,7 +130,7 @@ describe("Marks entry", () => {
     h.api = mockApi({ "/offerings/7/assessments": [assessment], "/assessments/11/marks": marks });
     const user = userEvent.setup();
     renderWithProviders(<MarksTab offering={offering} reloadOffering={vi.fn()} goTo={vi.fn()} assessmentId="11" />);
-    const cell = await screen.findByLabelText("1DM24MC002 Q1a");
+    const cell = await screen.findByLabelText("1TS24MC002 Q1a");
     await user.type(cell, "7");
     expect(cell).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("1 invalid cells")).toBeInTheDocument();
@@ -138,7 +138,7 @@ describe("Marks entry", () => {
 
     await user.clear(cell);
     await user.type(cell, "3");
-    await user.selectOptions(screen.getByLabelText("Attendance of 1DM24MC001"), "absent");
+    await user.selectOptions(screen.getByLabelText("Attendance of 1TS24MC001"), "absent");
     await user.click(screen.getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(h.api.put).toHaveBeenCalled());
     expect(h.api.put).toHaveBeenCalledWith("/assessments/11/marks", {
@@ -151,7 +151,7 @@ describe("Marks entry", () => {
     const sub = { ...assessment, status: "submitted" };
     h.api = mockApi({ "/offerings/7/assessments": [sub], "/assessments/11/marks": { ...marks, assessment: sub } });
     renderWithProviders(<MarksTab offering={offering} reloadOffering={vi.fn()} goTo={vi.fn()} assessmentId="11" />);
-    expect(await screen.findByLabelText("1DM24MC001 Q1a")).toBeDisabled();
+    expect(await screen.findByLabelText("1TS24MC001 Q1a")).toBeDisabled();
     expect(screen.queryByRole("button", { name: /^Save/ })).not.toBeInTheDocument();
   });
 });
@@ -162,7 +162,7 @@ describe("Import wizard", () => {
       id: 3, kind: "see_co", offering_id: 7, assessment_id: null, filename: "see.csv", status: "preview", created_at: null, committed_at: null, created_by: "x",
       summary: { total: 2, valid: 1, warning: 0, error: 1 }, file_issues: [{ level: "info", message: "Values detected as percentages (0-100)." }],
       columns: { usn: "USN", "co:CO1": "CO1" }, headers: ["USN", "CO1"], sheets: ["CSV"], sheet: "CSV", options: {},
-      rows: [{ row_number: 2, raw: { USN: "1DM24MC001", CO1: 80 }, usn: "1DM24MC001", name: null, status: "valid", messages: [], action: "import" },
+      rows: [{ row_number: 2, raw: { USN: "1TS24MC001", CO1: 80 }, usn: "1TS24MC001", name: null, status: "valid", messages: [], action: "import" },
         { row_number: 3, raw: { USN: "1ZZ", CO1: 80 }, usn: "1ZZ", name: null, status: "error", messages: ["Unknown USN: not in the student master list"], action: "import" }],
     };
     h.api = mockApi({});
@@ -190,15 +190,15 @@ describe("Import wizard", () => {
 describe("Reports", () => {
   it("lists generated reports and downloads one", async () => {
     h.api = mockApi({
-      "/offerings/7/reports": [{ id: 4, offering_id: 7, run_id: 2, filename: "DEMO261_run2_DEMO.xlsx", size_bytes: 40960, sha256: "x", is_demo: true, created_at: null, created_by: "Dr" }],
-      "/offerings/7/runs": [{ id: 2, offering_id: 7, created_at: null, created_by: "Dr", config_id: 1, config_label: "Sample v1", config_status: "demo", is_demo: true, engine_version: "1.0.0", input_fingerprint: "abc", course: null, warnings: [], co_summary: [] }],
+      "/offerings/7/reports": [{ id: 4, offering_id: 7, run_id: 2, filename: "TST261_run2_PROVISIONAL.xlsx", size_bytes: 40960, sha256: "x", is_provisional: true, created_at: null, created_by: "Dr" }],
+      "/offerings/7/runs": [{ id: 2, offering_id: 7, created_at: null, created_by: "Dr", config_id: 1, config_label: "Sample v1", config_status: "draft", is_provisional: true, engine_version: "1.0.0", input_fingerprint: "abc", course: null, warnings: [], co_summary: [] }],
     });
     const user = userEvent.setup();
     renderWithProviders(<ReportsTab offering={offering} reloadOffering={vi.fn()} goTo={vi.fn()} />);
-    const row = (await screen.findByText("DEMO261_run2_DEMO.xlsx")).closest("tr")!;
-    expect(within(row).getByText("demo")).toBeInTheDocument();
-    await user.click(within(row).getByRole("button", { name: /Download DEMO261/ }));
-    expect(h.download).toHaveBeenCalledWith("/reports/4/download", "DEMO261_run2_DEMO.xlsx");
+    const row = (await screen.findByText("TST261_run2_PROVISIONAL.xlsx")).closest("tr")!;
+    expect(within(row).getByText("Provisional")).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: /Download TST261/ }));
+    expect(h.download).toHaveBeenCalledWith("/reports/4/download", "TST261_run2_PROVISIONAL.xlsx");
     await user.click(screen.getByRole("button", { name: /Generate report from run #2/ }));
     expect(h.api.post).toHaveBeenCalledWith("/runs/2/report");
   });

@@ -3,8 +3,8 @@ import { useState } from "react";
 import { api, apiError, type ApiErrorInfo } from "@/api/client";
 import type { CalcConfig, Readiness, RunDetail, RunSummary, StudentResult } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import { BarWithTarget, ChartCard } from "@/components/charts";
-import { Alert, Badge, Button, Card, DemoBadge, EmptyState, ErrorList, Spinner, fmt } from "@/components/ui";
+import { RunGraphs } from "@/components/RunGraphs";
+import { Alert, Badge, Button, Card, ProvisionalBadge, EmptyState, ErrorList, Spinner, fmt } from "@/components/ui";
 import { DataTable } from "@/components/ui/DataTable";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -51,7 +51,7 @@ export function AttainmentTab({ offering: off, goTo }: TabProps) {
       <Card title="Calculate attainment" subtitle="Runs the calculation engine on the current data with the configured institutional rules. Every run is stored with its configuration and input snapshot.">
         <div className="flex flex-wrap items-end gap-3">
           {readiness.data && (readiness.data.can_calculate
-            ? <Alert tone={readiness.data.complete ? "success" : "warning"} className="flex-1">{readiness.data.complete ? "All data checks pass." : `${readiness.data.warnings} data warnings — results will report incomplete students explicitly.`}</Alert>
+            ? <Alert tone={readiness.data.complete ? "success" : "warning"} className="flex-1">{readiness.data.complete ? "All data checks pass." : `${readiness.data.warnings} ${readiness.data.warnings === 1 ? "item" : "items"} to check: ${readiness.data.checks.filter((c) => c.level === "warning").map((c) => c.label).join(", ")}. You can still calculate.`}</Alert>
             : <Alert tone="error" className="flex-1">Required data missing: {readiness.data.checks.filter((c) => c.level === "error").map((c) => c.label).join(", ")}</Alert>)}
           {hasRole("admin") && (
             <select aria-label="Configuration for this run" className="input w-64" value={cfgId} onChange={(e) => setCfgId(e.target.value)}>
@@ -69,7 +69,7 @@ export function AttainmentTab({ offering: off, goTo }: TabProps) {
       {d && res && (
         <>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-card">
-            <span className="font-semibold">Run #{d.id}</span><DemoBadge demo={d.is_demo} />
+            <span className="font-semibold">Run #{d.id}</span><ProvisionalBadge provisional={d.is_provisional} />
             <span className="text-slate-500">{fmt.date(d.created_at)} · {d.created_by} · {d.config_label} · engine {d.engine_version}</span>
             <span className="flex items-center gap-1 font-mono text-xs text-slate-400" title={d.input_fingerprint}><Fingerprint className="h-3.5 w-3.5" />{d.input_fingerprint.slice(0, 12)}</span>
             <div className="ml-auto flex gap-2">
@@ -77,7 +77,7 @@ export function AttainmentTab({ offering: off, goTo }: TabProps) {
               {(off.can_edit || hasRole("admin", "coordinator")) && <Button size="sm" icon={<FileSpreadsheet className="h-3.5 w-3.5" />} onClick={generate}>Generate Excel report</Button>}
             </div>
           </div>
-          {d.is_demo && <Alert tone="warning" title="Demonstration result">Calculated with configuration status “{d.config_status}”. Not an official attainment record until the institution approves the calculation rules.</Alert>}
+          {d.is_provisional && <Alert tone="warning" title="Provisional result">These calculation rules are not approved yet (status: {d.config_status}). The result becomes final once an administrator approves the rules and the course is recalculated.</Alert>}
           {verify && <Alert tone={verify.reproducible ? "success" : "error"} title={verify.reproducible ? "Reproducible: re-running the stored inputs with the stored configuration gives identical results." : "Re-run differs from the stored result"}>
             Fingerprint matches: {String(verify.fingerprint_matches)} · engine then {String(verify.engine_version_then)}, now {String(verify.engine_version_now)}</Alert>}
           {res.warnings.length > 0 && <Alert tone="warning" title="Calculation warnings"><ul className="list-disc pl-4">{res.warnings.map((w) => <li key={w}>{w}</li>)}</ul></Alert>}
@@ -89,14 +89,15 @@ export function AttainmentTab({ offering: off, goTo }: TabProps) {
             <Card><p className="text-xs uppercase text-slate-500">Weights</p><p className="mt-1 text-lg font-semibold">CIE {res.course.weights.cie} · SEE {res.course.weights.see} · CES {res.course.weights.ces}</p></Card>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
-            <ChartCard title="CO attainment vs target" rows={res.cos.map((c) => ({ co: c.code, attainment: c.attainment_percent, target: c.target_percent }))}
-              columns={[{ key: "co", label: "CO" }, { key: "attainment", label: "Attainment %", format: (v) => fmt.pct(v as number) }, { key: "target", label: "Target %", format: (v) => fmt.pct(v as number) }]}>
-              <BarWithTarget data={res.cos.map((c) => ({ co: c.code, attainment: c.attainment_percent, target: c.target_percent }))} x="co" y="attainment" yLabel="Attainment %" target="target" />
-            </ChartCard>
-            <Card title={<span className="flex items-center gap-2">PO attainment <DemoBadge demo={res.po.is_demo} /></span>} subtitle={res.po.label}>
-              {res.po.warnings.length > 0 && <Alert tone="warning" className="mb-3">{res.po.warnings.join(" · ")}</Alert>}
-              {!res.po.pos.length ? <EmptyState title="No PO results" /> : (
+          <RunGraphs run={d} />
+          <div>
+            <Card title={<span className="flex items-center gap-2">PO attainment {res.po.pos.some((p) => p.value !== null) && <ProvisionalBadge provisional={res.po.is_provisional} />}</span>} subtitle="Average of CO attainment, weighted by the CO–PO levels">
+              {!res.po.pos.some((p) => p.value !== null) ? (
+                <EmptyState title="CO–PO levels are not entered yet" action={<Button size="sm" variant="secondary" onClick={() => goTo("outcomes")}>Open COs &amp; CO–PO</Button>}>
+                  Enter the level of each CO against each PO, then calculate again to get PO attainment.
+                </EmptyState>
+              ) : (<>
+                {res.po.warnings.length > 0 && <Alert tone="warning" className="mb-3">{res.po.warnings.join(" · ")}</Alert>}
                 <div className="max-h-64 overflow-auto"><table className="table-base">
                   <thead><tr><th className="th">PO</th><th className="th text-right">Value</th><th className="th">Contributing COs (level × value)</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">{res.po.pos.map((p) => (
@@ -106,7 +107,7 @@ export function AttainmentTab({ offering: off, goTo }: TabProps) {
                       <td className="td whitespace-normal text-xs text-slate-500">{p.breakdown.map((b) => `${b.co}: ${b.level}×${b.co_value ?? "—"}`).join(" · ") || "—"}</td>
                     </tr>))}</tbody>
                 </table></div>
-              )}
+              </>)}
             </Card>
           </div>
 
@@ -147,7 +148,7 @@ export function AttainmentTab({ offering: off, goTo }: TabProps) {
                 { key: "created_at", header: "When", render: (r) => fmt.date(r.created_at) },
                 { key: "created_by", header: "By" },
                 { key: "config_label", header: "Configuration" },
-                { key: "is_demo", header: "", render: (r) => <DemoBadge demo={r.is_demo} /> },
+                { key: "is_provisional", header: "", render: (r) => <ProvisionalBadge provisional={r.is_provisional} /> },
                 { key: "avg", header: "Average", value: (r) => r.course?.average_attainment_percent ?? null, render: (r) => fmt.pct(r.course?.average_attainment_percent) },
               ]} />
             </Card>

@@ -80,6 +80,10 @@ def update_user(user_id: int, body: UserUpdate, db: Session = Depends(get_db), a
     data = body.model_dump(exclude_unset=True)
     if u.id == admin.id and (data.get("is_active") is False or data.get("role", "admin") != "admin"):
         raise HTTPException(400, "You cannot deactivate or demote your own account")
+    if email := (data.pop("email", None) or "").lower():
+        if db.scalar(select(User).where(func.lower(User.email) == email, User.id != u.id)):
+            raise HTTPException(409, "A user with this email already exists")
+        u.email = email
     if "password" in data:
         pw = data.pop("password")
         if pw:

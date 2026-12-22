@@ -7,8 +7,25 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models import CalculationRun, CesResponse, CesSurvey, CourseOffering, GeneratedReport, Student, User
-from app.services.engine.co_engine import deserialize_input
+from app.services.engine.co_engine import CalculationInput, calculate, deserialize_input
+from app.services.engine.params import CalculationParams
 from app.services.reports.excel_report import ReportData, build_workbook
+
+
+def full_precision(run: CalculationRun, inp: CalculationInput) -> dict:
+    """The run's results with 6 decimals instead of 2.
+
+    Stored results are rounded for display. Excel recalculates from the numbers in the cells, so
+    with rounded inputs a student a hair below the threshold could turn into YES there. If the
+    recalculation does not reproduce the run's decisions, the stored results are used unchanged.
+    """
+    params = CalculationParams.model_validate(run.config_snapshot)
+    params.rounding_decimals = 6
+    fresh = calculate(inp, params)
+    decided = lambda res: [(s["usn"], [c["attained"] for c in s["cos"].values()]) for s in res["students"]]
+    if decided(fresh) != decided(run.results):
+        return run.results
+    return {**run.results, "students": fresh["students"], "cos": fresh["cos"]}
 
 
 def build_report_data(db: Session, run: CalculationRun) -> ReportData:
@@ -17,7 +34,9 @@ def build_report_data(db: Session, run: CalculationRun) -> ReportData:
     co_meta = {c.id: c for c in off.outcomes}
     emails = {s.id: s.email for s in db.scalars(select(Student).where(Student.id.in_([s.id for s in inp.students] or [0])))}
     cie = [{"id": a.id, "name": a.name, "include": a.include, "status": a.status,
-            "questions": [{"id": q.id, "label": q.label, "max_marks": q.max_marks, "co_ids": q.co_ids} for q in a.questions],
+            "scale": a.scale, "group": a.group, "best_of": a.best_of,
+            "questions": [{"id": q.id, "label": q.label, "max_marks": q.max_marks, "co_ids": q.co_ids, "co_shares": q.co_shares}
+                          for q in a.questions],
             "marks": a.marks, "attendance": a.attendance}
            for a in inp.cie if a.include]
     ces = None
@@ -43,13 +62,13 @@ def build_report_data(db: Session, run: CalculationRun) -> ReportData:
         faculty=[a.user.full_name for a in off.assignments if a.role == "instructor"],
         cos=[{"id": c.id, "code": c.code, "description": co_meta[c.id].description if c.id in co_meta else "",
               "syllabus_weight": co_meta[c.id].syllabus_weight if c.id in co_meta else None,
-              "target_fraction": c.target_fraction, "adjusted_target_fraction": c.adjusted_target_fraction} for c in inp.cos],
+              "target_fraction": c.target_fraction, "cie_max_marks": c.cie_max_marks, "adjusted_target_fraction": c.adjusted_target_fraction} for c in inp.cos],
         students=[{"id": s.id, "usn": s.usn, "name": s.name, "eligibility": s.eligibility, "email": emails.get(s.id)}
                   for s in inp.students],
         cie=cie, see_mode=inp.see_mode,
         see_co={k: {"percent": v.percent, "status": v.status} for k, v in inp.see_co.items()},
-        ces=ces, params=run.config_snapshot, results=run.results, run_id=run.id, config_label=run.config_label,
-        config_status=run.config_status, fingerprint=run.input_fingerprint, is_demo=run.is_demo,
+        ces=ces, params=run.config_snapshot, results=full_precision(run, inp), run_id=run.id, config_label=run.config_label,
+        config_status=run.config_status, fingerprint=run.input_fingerprint, is_provisional=run.is_provisional,
         pos=snap.get("pos", []), mappings=snap.get("mappings", []),
     )
 
@@ -58,9 +77,9 @@ def generate_report(db: Session, run: CalculationRun, user: User) -> GeneratedRe
     data = build_report_data(db, run)
     content, preview = build_workbook(data)
     safe = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{data.course_code}_{data.course_title}")[:60]
-    fname = f"{safe}_{data.batch_label.replace(' ', '_')}_run{run.id}{'_DEMO' if run.is_demo else ''}.xlsx"
+    fname = f"{safe}_{data.batch_label.replace(' ', '_')}_run{run.id}{'_PROVISIONAL' if run.is_provisional else ''}.xlsx"
     rep = GeneratedReport(offering_id=run.offering_id, run_id=run.id, filename=fname, content=content,
-                          size_bytes=len(content), sha256=hashlib.sha256(content).hexdigest(), is_demo=run.is_demo,
+                          size_bytes=len(content), sha256=hashlib.sha256(content).hexdigest(), is_provisional=run.is_provisional,
                           preview=preview, created_by_id=user.id)
     db.add(rep)
     db.flush()
